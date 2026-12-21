@@ -312,6 +312,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
         lp.rightMargin = dp(12);
         t.setLayoutParams(lp);
+        t.setClickable(false); t.setFocusable(false); t.setLongClickable(false);
         return t;
     }
     private TextView iconChipFor(String title) {
@@ -2670,8 +2671,24 @@ public class MainActivity extends Activity {
     private TextView secHead(String t) {
         TextView v = new TextView(this); v.setText(t(t)); v.setTextSize(13);
         v.setTextColor(accent()); v.setPadding(dp(16), dp(18), dp(16), dp(4));
-        selectable(v);
+        v.setClickable(false); v.setFocusable(false);
         v.setTypeface(null, android.graphics.Typeface.BOLD); return v;
+    }
+    // Plain row text: never selectable/clickable, so a tap anywhere on
+    // the row (title, summary, icon or arrow) triggers the row action.
+    private TextView rowText(String text, float size, int color) {
+        TextView v = new TextView(this);
+        v.setText(t(text)); v.setTextSize(size); v.setTextColor(color);
+        v.setClickable(false); v.setFocusable(false); v.setLongClickable(false);
+        v.setTextIsSelectable(false);
+        return v;
+    }
+    private void makeRowTappable(View row, Runnable action) {
+        android.util.TypedValue tv = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        row.setBackgroundResource(tv.resourceId);
+        row.setClickable(true); row.setFocusable(true);
+        if (action != null) row.setOnClickListener(v -> action.run());
     }
     private View switchRow(LinearLayout lay, String title, String summary, boolean val,
                            java.util.function.Consumer<Boolean> onChange) {
@@ -2679,16 +2696,15 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(8), dp(12), dp(8));
         LinearLayout texts = new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
-        TextView t = selectable(new TextView(this)); t.setText(t(title)); t.setTextSize(14); t.setTextColor(fg());
-        TextView sm = selectable(new TextView(this)); sm.setText(t(summary)); sm.setTextSize(11);
-        sm.setTextColor(muted());
-        texts.addView(t); texts.addView(sm);
+        texts.setClickable(false); texts.setFocusable(false);
+        texts.addView(rowText(title, 14, fg()));
+        texts.addView(rowText(summary, 11, muted()));
         row.addView(iconChipFor(title));
         row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch sw = new Switch(this); sw.setChecked(val);
+        Switch sw = new Switch(this); sw.setChecked(val); sw.setFocusable(false);
         sw.setOnCheckedChangeListener((b, checked) -> onChange.accept(checked));
         row.addView(sw);
-        row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        makeRowTappable(row, () -> sw.setChecked(!sw.isChecked()));
         lay.addView(row); return row;
     }
     private void choiceRow(LinearLayout lay, String title, String summary, Runnable onClick) {
@@ -2697,19 +2713,14 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(9), dp(16), dp(9));
         LinearLayout texts = new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
-        TextView t = selectable(new TextView(this)); t.setText(t(title)); t.setTextSize(14); t.setTextColor(fg());
-        TextView sm = selectable(new TextView(this)); sm.setText(t(summary)); sm.setTextSize(11);
-        sm.setTextColor(muted());
-        texts.addView(t); texts.addView(sm);
+        texts.setClickable(false); texts.setFocusable(false);
+        texts.addView(rowText(title, 14, fg()));
+        texts.addView(rowText(summary, 11, muted()));
         row.addView(iconChipFor(title));
         row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView chev = new TextView(this); chev.setText("›"); chev.setTextSize(20);
-        chev.setTextColor(muted());
+        TextView chev = rowText("›", 20, muted());
         if (onClick != null) row.addView(chev);
-        android.util.TypedValue tv = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        row.setBackgroundResource(tv.resourceId);
-        if (onClick != null) row.setOnClickListener(v -> onClick.run());
+        makeRowTappable(row, onClick);
         lay.addView(row);
     }
     private void pick(String title, String[] labels, int sel, java.util.function.IntConsumer cb) {
@@ -2718,20 +2729,41 @@ public class MainActivity extends Activity {
     }
     private void applyToTabs(java.util.function.Consumer<WebView> c) { for (WebView w : tabs) c.accept(w); }
 
+    // Chrome/Brave-style order: Browser first, then You & autofill,
+    // Privacy & security, and About last. The 4th column is search
+    // keywords (deep setting names) so Settings search finds settings
+    // that live inside a category.
     private static final String[][] SETTINGS_CATS = {
-        {"👤","Autofill & profiles","Profiles, logins, photo/signature, image tools, backup"},
-        {"🏠","Basics","Search engine, homepage, default browser"},
-        {"🛡","Shields / Privacy & security","Ad-block, trackers, cookies, clear data"},
-        {"🌐","Site settings","JavaScript, images, pop-ups, permissions"},
-        {"⚡","Advanced","Data saver, cache, WebRTC, fingerprint, per-site"},
-        {"🎨","Appearance","Theme, dark mode, text size, toolbar"},
-        {"🗂","Tabs & startup","Restore tabs, startup, exit"},
-        {"⬇","Downloads","Downloads list, save location"},
-        {"🌍","Languages & translate","Translate pages to your language"},
-        {"ℹ","About","Version information"}
+        {"🏠","Basics","Search engine, homepage, default browser",
+         "search engine homepage default browser start page"},
+        {"🎨","Appearance","Theme, dark mode, text size, toolbar",
+         "theme dark light system web dark text size zoom toolbar bottom keep screen on portrait"},
+        {"🗂","Tabs & startup","Restore tabs, startup, exit",
+         "restore tabs startup homepage on startup confirm exit close"},
+        {"⬇","Downloads","Downloads list, save location",
+         "download ask where save rename folder"},
+        {"🌍","Languages & translate","Translate pages to your language",
+         "language translate bangla english app language"},
+        {"👤","Autofill & profiles","Profiles, logins, photo/signature, image tools, backup",
+         "profile autofill login password photo signature image resize backup restore export import history"},
+        {"🛡","Shields / Privacy & security","Ad-block, trackers, cookies, clear data",
+         "ad-block tracker cookies clear browsing data https upgrade safe browsing cosmetic strict pop-up custom rules whitelist filter list blocked"},
+        {"🌐","Site settings","JavaScript, images, pop-ups, permissions",
+         "javascript images autoplay location camera microphone notifications user-agent desktop permissions"},
+        {"⚡","Advanced","Data saver, cache, WebRTC, fingerprint, per-site",
+         "data saver prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
+        {"ℹ","About","Version, updates, help",
+         "about version update check crash log help developer github"}
+    };
+    // Group header shown before the category at that index (null = same group)
+    private static final String[] SETTINGS_GROUPS = {
+        "Browser", null, null, null, null,
+        "You & autofill",
+        "Privacy & security", null, null,
+        "About"
     };
 
-    private static final int[] SETTINGS_IDS = {0, 1, 2, 3, 9, 4, 5, 6, 7, 8};
+    private static final int[] SETTINGS_IDS = {1, 4, 5, 6, 7, 0, 2, 3, 9, 8};
     private String catTitle(int sec) {
         for (int i = 0; i < SETTINGS_IDS.length; i++)
             if (SETTINGS_IDS[i] == sec) return SETTINGS_CATS[i][0] + " " + t(SETTINGS_CATS[i][1]);
@@ -2747,53 +2779,90 @@ public class MainActivity extends Activity {
         AlertDialog dlg = new AlertDialog.Builder(this).setTitle(t("⚙ Settings")).setView(sv)
             .setPositiveButton(t("Done"), null).create();
         String[] summaries = {
-            store.active() == null ? "Auto profile (form fill করলেই তৈরি হবে)"
-                : "Active: " + store.active().name,
             searchEngine + " • " + (homepage.isEmpty() ? "Soft Browser home" : homepage),
-            (adBlock ? "Ad-block on" : "Ad-block off") + " • Cookies: " + cookieMode,
-            "JS " + (jsOn ? "on" : "off") + " • Images " + (imagesOn ? "on" : "off")
-                + (desktop ? " • Desktop" : " • Mobile"),
-            (dataSaver ? "Data saver on" : "Data saver off") + " • Blocked " + blockedTotal,
             themeLabel() + (webDark ? " • Web dark on" : " • Web dark off"),
             (restoreTabs ? "Restore tabs on" : "Restore tabs off"),
             downloadAsk ? "Ask where to save" : "Downloads folder",
             "Translate to: " + translateLang,
-            "Soft Browser 2.3"
+            store.active() == null ? "Auto profile (form fill করলেই তৈরি হবে)"
+                : "Active: " + store.active().name,
+            (adBlock ? "Ad-block on" : "Ad-block off") + " • Cookies: " + cookieMode,
+            "JS " + (jsOn ? "on" : "off") + " • Images " + (imagesOn ? "on" : "off")
+                + (desktop ? " • Desktop" : " • Mobile"),
+            (dataSaver ? "Data saver on" : "Data saver off") + " • Blocked " + blockedTotal,
+            "Soft Browser " + currentVersionName()
         };
+        // Search box: finds categories by name and by the deep
+        // setting names inside them (Chrome/Brave style).
+        EditText search = new EditText(this);
+        search.setHint(t("Search settings"));
+        search.setSingleLine(true);
+        search.setTextSize(14);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.setMargins(dp(16), dp(12), dp(16), dp(4));
+        lay.addView(search, slp);
+        final java.util.List<View> catRows = new java.util.ArrayList<>();
+        final java.util.List<View> groupHeads = new java.util.ArrayList<>();
+        final java.util.List<Integer> groupOf = new java.util.ArrayList<>();
+        int curGroup = -1;
+        int[] catColors = {0xFF0284C7, 0xFFDB2777, 0xFF0891B2, 0xFF059669,
+            0xFF4F46E5, 0xFF7C3AED, 0xFF16A34A, 0xFF2563EB, 0xFFD97706, 0xFF475569};
         for (int i = 0; i < SETTINGS_CATS.length; i++) {
             final int sec = i;
+            if (SETTINGS_GROUPS[i] != null) {
+                curGroup++;
+                TextView head = secHead(SETTINGS_GROUPS[i]);
+                lay.addView(head);
+                groupHeads.add(head);
+            }
+            groupOf.add(curGroup);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(16), dp(13), dp(12), dp(13));
-            int[] catColors = {0xFF7C3AED, 0xFF0284C7, 0xFF16A34A, 0xFF2563EB,
-                0xFFD97706, 0xFFDB2777, 0xFF0891B2, 0xFF059669, 0xFF4F46E5, 0xFF475569};
             TextView ic = iconChip(SETTINGS_CATS[i][0], catColors[i % catColors.length]);
             ic.setTextSize(18);
             row.addView(ic);
             LinearLayout texts = new LinearLayout(this); texts.setOrientation(LinearLayout.VERTICAL);
-            TextView t = selectable(new TextView(this)); t.setText(t(SETTINGS_CATS[i][1]));
-            t.setTextSize(15); t.setTextColor(fg());
-            TextView sm = selectable(new TextView(this)); sm.setText(t(summaries[i])); sm.setTextSize(11);
-            sm.setTextColor(muted());
-            texts.addView(t); texts.addView(sm);
+            texts.setClickable(false); texts.setFocusable(false);
+            texts.addView(rowText(SETTINGS_CATS[i][1], 15, fg()));
+            texts.addView(rowText(summaries[i], 11, muted()));
             row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView chev = new TextView(this); chev.setText("›"); chev.setTextSize(20);
-            chev.setTextColor(muted());
-            row.addView(chev);
-            android.util.TypedValue tv = new android.util.TypedValue();
-            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-            row.setBackgroundResource(tv.resourceId);
-            row.setOnClickListener(v -> { dlg.dismiss(); showSettingsSection(SETTINGS_IDS[sec]); });
+            row.addView(rowText("›", 20, muted()));
+            makeRowTappable(row, () -> { dlg.dismiss(); showSettingsSection(SETTINGS_IDS[sec]); });
             lay.addView(row);
-            if (i < SETTINGS_CATS.length - 1) {
+            catRows.add(row);
+            if (i < SETTINGS_CATS.length - 1 && SETTINGS_GROUPS[i + 1] == null) {
                 View div = new View(this);
                 div.setBackgroundColor(softLine());
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(1));
                 dlp.leftMargin = dp(64);
                 lay.addView(div, dlp);
+                catRows.add(div);
+                groupOf.add(curGroup);
             }
         }
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) {
+                String q = c == null ? "" : c.toString().trim().toLowerCase(Locale.ROOT);
+                boolean[] groupVisible = new boolean[groupHeads.size()];
+                int rowIdx = 0;
+                for (int i = 0; i < SETTINGS_CATS.length; i++) {
+                    String hay = (SETTINGS_CATS[i][1] + " " + SETTINGS_CATS[i][2] + " "
+                        + SETTINGS_CATS[i][3] + " " + t(SETTINGS_CATS[i][1]))
+                        .toLowerCase(Locale.ROOT);
+                    boolean show = q.isEmpty() || hay.contains(q);
+                    catRows.get(rowIdx++).setVisibility(show ? View.VISIBLE : View.GONE);
+                    if (show) groupVisible[groupOf.get(rowIdx - 1)] = true;
+                    if (i < SETTINGS_CATS.length - 1 && SETTINGS_GROUPS[i + 1] == null)
+                        catRows.get(rowIdx++).setVisibility(show ? View.VISIBLE : View.GONE);
+                }
+                for (int g = 0; g < groupHeads.size(); g++)
+                    groupHeads.get(g).setVisibility(groupVisible[g] ? View.VISIBLE : View.GONE);
+            }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
         dlg.show();
     }
 
@@ -2809,6 +2878,7 @@ public class MainActivity extends Activity {
             .setPositiveButton(t("Done"), null).create();
         switch (sec) {
             case 0: {
+        lay.addView(secHead("Profile"));
         choiceRow(lay, "Profiles", store.active() == null ? "Auto (form fill করলেই তৈরি হবে)"
             : "Active: " + store.active().name + " — switch/rename/edit/delete",
             () -> showProfileSelector(false));
@@ -2817,12 +2887,14 @@ public class MainActivity extends Activity {
                + " — exact সাইজ অটো ফিল, রিসাইজ হয় না",
             () -> { if (store.active() != null) showImageVariants();
                     else toast("আগে ফর্ম ফিলাপে প্রোফাইল তৈরি হবে, বা Profiles থেকে বানাও"); });
+        lay.addView(secHead("Photo & signature"));
         switchRow(lay, "Auto-resize photo/signature",
             "ON = exact না থাকলে অটো রিসাইজ করে সেভ হবে (default) • OFF = exact সাইজের ফাইলই লাগবে",
             autoResizeImg, v -> {
             autoResizeImg = v; prefs.edit().putBoolean("autoresizeimg", v).apply(); });
         choiceRow(lay, "Saved logins", "Username/password per site (this device only)",
             this::showSavedLogins);
+        lay.addView(secHead("Backup / restore"));
         choiceRow(lay, "Export profile (backup)", "Save profiles to a file on device",
             this::exportProfile);
         choiceRow(lay, "Import / restore profile", "Restore profiles from a backup file",
@@ -2862,6 +2934,7 @@ break; }
 
                         break; }
             case 2: {
+        lay.addView(secHead("Shields"));
         switchRow(lay, "Ad-block", "Block ad hosts", adBlock, v -> {
             adBlock = v; prefs.edit().putBoolean("adblock", v).apply(); web().reload(); });
         switchRow(lay, "Tracker blocking", "Block analytics/tracker hosts", trackerBlock, v -> {
@@ -2934,6 +3007,7 @@ break; }
                 }).show());
                         break; }
             case 3: {
+        lay.addView(secHead("Content"));
         switchRow(lay, "JavaScript", "Allow sites to run JavaScript", jsOn, v -> {
             jsOn = v; prefs.edit().putBoolean("js", v).apply();
             applyToTabs(w -> w.getSettings().setJavaScriptEnabled(v)); web().reload(); });
@@ -2944,6 +3018,7 @@ break; }
         switchRow(lay, "Autoplay", "Allow media to autoplay with sound", autoplay, v -> {
             autoplay = v; prefs.edit().putBoolean("autoplay", v).apply();
             applyToTabs(w -> w.getSettings().setMediaPlaybackRequiresUserGesture(!v)); });
+        lay.addView(secHead("Permissions"));
         choiceRow(lay, "Location", locationMode, () ->
             pick("Location", new String[]{"Ask","Allow","Block"},
                 "allow".equals(locationMode) ? 1 : "block".equals(locationMode) ? 2 : 0, j -> {
@@ -2967,6 +3042,7 @@ break; }
                         ensurePerm(android.Manifest.permission.POST_NOTIFICATIONS);
                     dlg.dismiss(); showSettingsSection(sec);
                 }));
+        lay.addView(secHead("Identity"));
         choiceRow(lay, "User-agent", uaMode, () ->
             pick("User-agent", new String[]{"Mobile","Desktop","Custom…"},
                 "desktop".equals(uaMode) ? 1 : "custom".equals(uaMode) ? 2 : 0, j -> {
@@ -2987,7 +3063,7 @@ break; }
 
                         break; }
             case 9: {
-        lay.addView(secHead("Advanced"));
+        lay.addView(secHead("Performance"));
         switchRow(lay, "Data saver", "Mobile data-তে images বন্ধ (WiFi-তে চলবে)", dataSaver, v -> {
             dataSaver = v; prefs.edit().putBoolean("datasaver", v).apply();
             applyToTabs(w -> applyPerSite(w, w.getUrl())); web().reload(); });
@@ -3008,6 +3084,7 @@ break; }
         switchRow(lay, "Clear data on exit", "App বন্ধ করলে cache/cookies/history মুছে যাবে",
             clearOnExit, v -> {
             clearOnExit = v; prefs.edit().putBoolean("clearonexit", v).apply(); });
+        lay.addView(secHead("Privacy"));
         choiceRow(lay, "Fingerprint protection",
             new String[]{"Off","Basic (generic UA)","Strict (UA + navigator/canvas)"}[fingerprintLevel],
             () -> pick("Fingerprint protection",
@@ -3031,6 +3108,7 @@ break; }
                     prefs.edit().putString("referrerpolicy", referrerPolicy).apply();
                     web().reload(); dlg.dismiss(); showSettingsSection(sec);
                 }));
+        lay.addView(secHead("Security"));
         choiceRow(lay, "Mixed content (http on https)", mixedContentMode, () ->
             pick("Mixed content", new String[]{"Compatibility","Always allow","Never allow"},
                 java.util.Arrays.asList("compat","always","never").indexOf(mixedContentMode), j -> {
@@ -3051,6 +3129,7 @@ break; }
                 }));
                         break; }
             case 4: {
+        lay.addView(secHead("Theme"));
         choiceRow(lay, "Theme", themeLabel() + " — Light / Dark / System", () ->
             pick("Theme", new String[]{"Light","Dark","System"},
                 "light".equals(themeMode) ? 0 : "dark".equals(themeMode) ? 1 : 2, j -> {
@@ -3064,6 +3143,7 @@ break; }
             applyToTabs(w -> { if (Build.VERSION.SDK_INT >= 29)
                 w.getSettings().setForceDark(v ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF); });
             web().reload(); });
+        lay.addView(secHead("Reading"));
         choiceRow(lay, "Text size", prefs.getInt("textZoom", 100) + "%", () -> zoomDialog());
         choiceRow(lay, "Default page zoom",
             prefs.getInt("pageZoom", 0) == 0 ? "Auto" : prefs.getInt("pageZoom", 0) + "%", () ->
@@ -3074,6 +3154,7 @@ break; }
                     prefs.edit().putInt("pageZoom", v).apply();
                     applyToTabs(w -> w.setInitialScale(v)); web().reload();
                 }));
+        lay.addView(secHead("Layout"));
         switchRow(lay, "Toolbar at bottom", "Address bar at the bottom (Chrome/Brave style)",
             toolbarBottom, v -> {
             toolbarBottom = v; prefs.edit().putBoolean("toolbarbottom", v).apply();
@@ -3085,17 +3166,20 @@ break; }
             orientLock = v; prefs.edit().putBoolean("orientlock", v).apply(); applyWindowPrefs(); });
 break; }
             case 5: {
+        lay.addView(secHead("Startup"));
         switchRow(lay, "Restore tabs", "Reopen tabs on restart", restoreTabs, v -> {
             restoreTabs = v; prefs.edit().putBoolean("restore", v).apply();
             if (!v) prefs.edit().remove("tabs").apply(); });
         switchRow(lay, "Homepage on startup", "Open homepage instead of restored tabs",
             startupHomepage, v -> {
             startupHomepage = v; prefs.edit().putBoolean("startuphomepage", v).apply(); });
+        lay.addView(secHead("Exit"));
         switchRow(lay, "Confirm on exit", "Ask before closing", exitConfirm, v -> {
             exitConfirm = v; prefs.edit().putBoolean("exitconfirm", v).apply(); });
 
                         break; }
             case 6: {
+        lay.addView(secHead("Saving"));
         switchRow(lay, "Ask where to save", "Choose the file location for each download",
             downloadAsk, v -> {
             downloadAsk = v; prefs.edit().putBoolean("downloadask", v).apply(); });
@@ -4405,7 +4489,7 @@ break; }
             String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (v != null && !v.isEmpty()) return v;
         } catch (Exception ignored) {}
-        return "2.3";
+        return "2.4";
     }
     private String updateIntervalLabel(int h) {
         return h == 6 ? "Every 6 hours" : h == 12 ? "Every 12 hours"

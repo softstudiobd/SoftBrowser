@@ -1,0 +1,1 @@
+Settings reorganized Chrome/Brave style: grouped categories, search settings, and whole-row tap. General home shortcuts.

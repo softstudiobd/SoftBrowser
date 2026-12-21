@@ -4,6 +4,17 @@ All notable changes to Soft Browser are documented here.
 Version names match the Git tags (`v2.3` = versionName `2.3`) and the
 `versionCode` in `app/build.gradle`.
 
+## [2.4] — 2026-12-21 (versionCode 31)
+
+- Settings reorganized Chrome/Brave style: grouped categories
+  (Browser, You & autofill, Privacy & security, About), a
+  **Search settings** box that finds deep settings by name, and
+  subsection headers inside every category.
+- Fixed settings rows so a tap **anywhere on the row** (title,
+  summary, icon or arrow) works — previously only the arrow area
+  responded.
+- Home-page shortcuts are general websites only.
+
 ## [2.3] — 2026-12-21 (versionCode 30)
 
 - Soft colors everywhere, with a calmer eye-friendly palette.

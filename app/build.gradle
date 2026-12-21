@@ -6,8 +6,8 @@ android {
         applicationId 'com.softstudio.softbrowser'
         minSdk 24
         targetSdk 35
-        versionCode 30
-        versionName '2.3'
+        versionCode 31
+        versionName '2.4'
     }
     buildFeatures { buildConfig true }
     // Two distribution flavors of the same app:
