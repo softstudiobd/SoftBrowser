@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.softstudio.softbrowser'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.softstudio.softbrowser'
+        minSdk 24
+        targetSdk 35
+        versionCode 30
+        versionName '2.3'
+    }
+    buildFeatures { buildConfig true }
+    // Two distribution flavors of the same app:
+    //  - full:   GitHub release build, includes the built-in update checker
+    //            (checks GitHub Releases and can install the update APK).
+    //  - fdroid: F-Droid build. Self-update is compiled out and the
+    //            install/notification permissions are removed, because
+    //            F-Droid itself delivers updates.
+    flavorDimensions 'distribution'
+    productFlavors {
+        full {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'SELF_UPDATE', 'true'
+        }
+        fdroid {
+            dimension 'distribution'
+            buildConfigField 'boolean', 'SELF_UPDATE', 'false'
+        }
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

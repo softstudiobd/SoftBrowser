@@ -1,0 +1,31 @@
+Soft Browser is a compact, fast WebView browser built around an autofill
+profile system that works on web forms everywhere, plus everyday browsing.
+
+Main features:
+- Autofill profiles: filling a form once creates your profile automatically;
+  after that, forms on all websites fill automatically. One profile edits in
+  place (no duplicates), with a long-press change history.
+- Photo and signature stored per exact resolution, with optional auto-resize
+  to the size a site requires. Pictures are never cropped and no border is
+  added; only the resolution changes.
+- Offline image tools: resize any picture to custom pixels and max KB/MB,
+  download it, or save it into a profile.
+- Profile backup and restore as a file on your device.
+- Ad-block and tracker blocking (Shields), cosmetic filtering, custom block
+  rules, per-site settings, HTTPS upgrade, strict mode.
+- Tabs, incognito tabs, bookmarks, history, downloads, reader mode,
+  translate, save page as PDF, screenshot, find in page.
+- Home page with Bangla, Arabic (Hijri) and English dates, Bangla season,
+  government holiday info, and a Quran ayat / Hadis card that updates every
+  6 hours without repeating.
+- Dark / Light / System theme (System by default), soft eye-friendly colors.
+- Any text is long-press copyable; paste works in the address bar and forms.
+- Bilingual in-app help guide (Bangla by default, English toggle).
+
+Privacy: your profile, passwords and photos stay only on your device.
+Nothing is sent to the developer. No account, no trackers, no analytics
+and no proprietary dependencies; plain Java with no external libraries,
+using your phone's system WebView. The home-page ayat/hadis card is
+fetched online at most every 6 hours, with an offline collection built in.
+
+Developer: Razibul Islam
