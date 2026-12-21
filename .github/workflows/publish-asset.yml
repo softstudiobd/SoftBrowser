@@ -1,0 +1,33 @@
+name: Publish release asset
+
+# One-off helper: attaches the signed APK (kept on the temporary
+# release-assets branch) to the GitHub Release, then the branch and
+# this workflow are removed. The APK is never part of the source tree.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v2.4
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-assets
+
+      - name: Attach APK and checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh
+          sha256sum -c SHA256SUMS.txt
+          gh release upload "${{ inputs.tag }}" SoftBrowser-v2.4.apk SHA256SUMS.txt \
+            --repo softstudiobd/SoftBrowser --clobber
+          gh release view "${{ inputs.tag }}" --repo softstudiobd/SoftBrowser
