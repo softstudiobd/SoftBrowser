@@ -63,9 +63,8 @@ uploads at the exact size each site asks for.
   father's/mother's name (EN/BN), date of birth, NID, birth
   registration, mobile, email, present + permanent address
   (division/district/upazila/post office/post code/village),
-  SSC/Dakhil, HSC/Alim, Diploma and Degree/Honours results, experience,
-  quota, blood group, height/weight and more. Field labels are matched
-  in English and Bangla.
+  education details, experience, blood group, height/weight and more.
+  Field labels are matched in English and Bangla.
 - **Auto-fill on page load** plus a ⚡ toolbar button; a field with
   several saved values asks which one to use. Change history is kept
   per profile (long-press to view).
