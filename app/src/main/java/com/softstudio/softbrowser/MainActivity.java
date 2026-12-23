@@ -203,7 +203,7 @@ public class MainActivity extends Activity {
         strictMode = prefs.getBoolean("strictmode", false);
         dataSaver = prefs.getBoolean("datasaver", false);
         prefetchOn = prefs.getBoolean("prefetch", true);
-        clearOnExit = prefs.getBoolean("clearonexit", false);
+        clearOnExit = false; prefs.edit().putBoolean("clearonexit", false).apply();
         webrtcBlock = prefs.getBoolean("webrtcblock", false);
         downloadRename = prefs.getBoolean("downloadrename", false);
         fingerprintLevel = prefs.getInt("fingerprintlevel", fingerprintShield ? 1 : 0);
@@ -1640,6 +1640,7 @@ public class MainActivity extends Activity {
         }
         @Override public void onPageStarted(WebView w, String url, Bitmap favicon) {
             applyPerSite(w, url);
+            if (!incognitoTabs.contains(w)) addHistory(null, url);
         }
         @Override public void onPageFinished(WebView w, String url) {
             if (url == null) url = "";
@@ -2626,7 +2627,7 @@ public class MainActivity extends Activity {
             JSONArray a = new JSONArray();
             for (String[] s : list) { if (s == null || s.length < 2) continue; a.put(new JSONObject().put("t", s[0] == null ? "" : s[0]).put("u", s[1] == null ? "" : s[1])
                 .put("f", s.length > 2 && s[2] != null ? s[2] : "").put("ts", s.length > 3 && s[3] != null ? s[3] : "")); }
-            prefs.edit().putString(key, a.toString()).apply();
+            prefs.edit().putString(key, a.toString()).commit();
         } catch (Exception ignored) {}
     }
     private void addBookmark() {
@@ -2665,23 +2666,18 @@ public class MainActivity extends Activity {
     private void showHistory() {
         List<String[]> l = getList("history");
         if (l.isEmpty()) { toast("History empty"); return; }
-        EditText e = new EditText(this); e.setHint(t("Search history (খালি = সব)"));
-        new AlertDialog.Builder(this).setTitle(t("🕘 History")).setView(e)
-            .setPositiveButton(t("Show"), (d, i) -> {
-                String q = e.getText().toString().trim().toLowerCase(Locale.ROOT);
-                List<String[]> f = new ArrayList<>();
-                for (String[] h : l)
-                    if (q.isEmpty() || h[0].toLowerCase(Locale.ROOT).contains(q)
-                            || h[1].toLowerCase(Locale.ROOT).contains(q)) f.add(h);
-                if (f.isEmpty()) { toast("Not found"); return; }
-                String[] names = new String[f.size()];
-                for (int j = 0; j < f.size(); j++) names[j] = f.get(j)[0] + "\n" + f.get(j)[1];
-                new AlertDialog.Builder(this).setTitle(t("🕘 History (") + f.size() + ")")
-                    .setItems(names, (d2, j) -> loadUrl(f.get(j)[1]))
-                    .setNeutralButton(t("Clear all"), (d2, j) -> {
-                        prefs.edit().remove("history").apply(); toast("Cleared");
-                    }).show();
-            }).setNegativeButton(t("Cancel"), null).show();
+        String[] names = new String[l.size()];
+        for (int j = 0; j < l.size(); j++) {
+            String host = hostOf(l.get(j)[1]);
+            names[j] = (l.get(j)[0] == null || l.get(j)[0].isEmpty()
+                ? l.get(j)[1] : l.get(j)[0]) + "\n" + (host.isEmpty() ? l.get(j)[1] : host);
+        }
+        new AlertDialog.Builder(this).setTitle(t("🕘 History (") + l.size() + ")")
+            .setItems(names, (d, j) -> loadUrl(l.get(j)[1]))
+            .setNeutralButton(t("Clear all"), (d, j) -> {
+                prefs.edit().remove("history").apply(); toast("Cleared");
+            })
+            .setNegativeButton(t("Cancel"), null).show();
     }
     private void addHistory(String title, String url) {
         if (url == null || url.contains("softbrowser.home")) return;
