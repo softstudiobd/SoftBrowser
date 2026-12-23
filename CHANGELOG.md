@@ -15,6 +15,15 @@ Version names match the Git tags (`v2.3` = versionName `2.3`) and the
   search-engine pages (the burst of prefetched searches looked
   automated), security-check pages no longer enter history, and
   cookies are flushed so a solved check stays solved.
+- **Default language is English** on a fresh install (a saved
+  language choice is unchanged).
+- **Theme readability fixed**: stronger contrast in the Light theme
+  (muted text, accent, gold button, settings icon chips, hints and
+  home-page labels) so text is readable everywhere.
+- **Best quality always**: images load at the highest available
+  resolution and videos request the highest available quality
+  (including YouTube HD); the data saver no longer blocks images,
+  and the image tool's JPG quality now defaults to 100.
 
 ## [2.4] — 2026-12-21 (versionCode 31)
 
