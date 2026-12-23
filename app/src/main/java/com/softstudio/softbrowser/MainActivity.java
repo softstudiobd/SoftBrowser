@@ -2984,6 +2984,11 @@ public class MainActivity extends Activity {
 break; }
             case 1: {
         lay.addView(secHead("General"));
+        switchRow(lay, "Desktop mode", "Desktop site দেখাও / Show desktop sites",
+            desktop, v -> {
+            desktop = v; uaMode = v ? "desktop" : "mobile";
+            prefs.edit().putBoolean("desktop", v).putString("uamode", uaMode).apply();
+            applyToTabs(this::applyUa); web().reload(); });
         choiceRow(lay, "Search engine", searchEngine, () ->
             pick("Search engine", new String[]{"Google","Bing","DuckDuckGo"},
                 "bing".equals(searchEngine) ? 1 : "duck".equals(searchEngine) ? 2 : 0, j -> {
@@ -3013,11 +3018,6 @@ break; }
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
             } catch (Exception e) { toast("Open Android Settings > Apps > Default apps"); }
         });
-        switchRow(lay, "Desktop mode", "Desktop site দেখাও / Show desktop sites",
-            desktop, v -> {
-            desktop = v; uaMode = v ? "desktop" : "mobile";
-            prefs.edit().putBoolean("desktop", v).putString("uamode", uaMode).apply();
-            applyToTabs(this::applyUa); web().reload(); });
         lay.addView(secHead("Language"));
         choiceRow(lay, "App language", bn() ? "বাংলা" : "English", () ->
             pick("App language", new String[]{"বাংলা","English"}, bn() ? 0 : 1, j -> {
@@ -4525,11 +4525,24 @@ break; }
                 pend.optString("htmlUrl", ""));
         } catch (Exception e) { checkForUpdates(true); }
     }
+    // Only what changed in this update, not the full release page.
+    private static String whatsNewOnly(String notes) {
+        if (notes == null) return "";
+        int a = notes.indexOf("What's new");
+        if (a >= 0) {
+            int start = notes.indexOf("\n", a);
+            int end = notes.indexOf("\n###", start);
+            String part = notes.substring(start + 1, end > start ? end : notes.length()).trim();
+            if (!part.isEmpty()) return part;
+        }
+        String t = notes.trim();
+        return t.length() > 600 ? t.substring(0, 600) + "…" : t;
+    }
     private void showUpdateDialog(String tag, String notes, String apkUrl,
                                   String apkName, String htmlUrl) {
         if (isFinishing()) return;
         String msg = "Soft Browser " + tag + " এসেছে (এখন v" + currentVersionName() + ")"
-            + (notes == null || notes.isEmpty() ? "" : "\n\n" + notes);
+            + (notes == null || notes.isEmpty() ? "" : "\n\n" + whatsNewOnly(notes));
         AlertDialog.Builder b = new AlertDialog.Builder(this)
             .setTitle(t("🔄 Update available"))
             .setMessage(msg)
