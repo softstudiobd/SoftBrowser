@@ -204,14 +204,14 @@ public class HomeContent {
         String arLine = AR_DAYS[dow] + "، " + arNum(hj[0]) + " " + AR_MONTHS[hj[1]] + " " + arNum(hj[2]) + " هـ";
         String hjEn = hj[0] + " " + AR_MONTHS_EN[hj[1]] + " " + hj[2] + " AH";
         return "<div class='datecard'>"
-            + "<div class='drow'><span class='dlab' style='background:#059669'>বাংলা</span>"
+            + "<div class='drow'><span class='dlab' style='background:#047857'>বাংলা</span>"
             + "<span class='dval'>" + esc(bnLine) + "</span></div>"
             + "<div class='drow'><span class='dlab' style='background:#7C3AED'>العربية</span>"
             + "<span class='dval' dir='rtl'>" + esc(arLine) + "</span>"
             + "<span class='dsub'>" + esc(hjEn) + "</span></div>"
             + "<div class='drow'><span class='dlab' style='background:#2563EB'>English</span>"
             + "<span class='dval'>" + esc(en) + "</span></div>"
-            + "<div class='holrow'><span class='dlab' style='background:#D97706'>ছুটি</span>"
+            + "<div class='holrow'><span class='dlab' style='background:#B45309'>ছুটি</span>"
             + "<span class='dval'" + (isHolidayToday() ? "" : " style='font-size:11px;font-weight:normal'")
             + ">" + esc(holidayLine()) + "</span></div></div>";
     }
