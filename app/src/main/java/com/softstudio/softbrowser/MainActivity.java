@@ -4483,7 +4483,16 @@ break; }
                         fName = apkName, fHtml = htmlUrl;
                     runOnUiThread(() -> {
                         notifyUpdate(fTag);
-                        if (!fTag.equals(updateDialogShownTag)) {
+                        // App updates itself: download starts on its
+                        // own (once per version); when done, Android
+                        // asks to Install. No silent install exists
+                        // for normal apps.
+                        if (fUrl != null && !fUrl.isEmpty()
+                                && !fTag.equals(prefs.getString("update_autodl", ""))) {
+                            prefs.edit().putString("update_autodl", fTag).apply();
+                            toast("নতুন update " + fTag + " download হচ্ছে…");
+                            downloadUpdate(fUrl, fName, fTag);
+                        } else if (!fTag.equals(updateDialogShownTag)) {
                             updateDialogShownTag = fTag;
                             showUpdateDialog(fTag, fNotes, fUrl, fName, fHtml);
                         }
