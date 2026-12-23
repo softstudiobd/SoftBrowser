@@ -282,6 +282,7 @@ public class MainActivity extends Activity {
                 root.postDelayed(this::showPendingUpdate, 800);
             else if (prefs.getBoolean("update_auto", true))
                 root.postDelayed(() -> checkForUpdates(false), 1800);
+            prefs.edit().remove("update_repo").remove("update_interval_h").apply();
             registerNetUpdateCheck();
         }
     }
@@ -2835,12 +2836,8 @@ public class MainActivity extends Activity {
          "download ask where save rename folder"},
         {"👤","Autofill & profiles","Profiles, logins, photo/signature, image tools, backup",
          "profile autofill login password photo signature image resize backup restore export import history"},
-        {"🛡","Shields / Privacy & security","Ad-block, trackers, cookies, clear data",
-         "ad-block tracker cookies clear browsing data https upgrade safe browsing cosmetic strict pop-up custom rules whitelist filter list blocked"},
-        {"🌐","Site settings","JavaScript, images, pop-ups, permissions",
-         "javascript images autoplay location camera microphone notifications user-agent desktop permissions"},
-        {"⚡","Advanced","Data saver, cache, WebRTC, fingerprint, per-site",
-         "data saver prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
+        {"🛡","Privacy & security","Ad-block, cookies, permissions, clear data",
+         "ad-block tracker cookies clear browsing data https upgrade safe browsing pop-up javascript images location camera microphone notifications"},
         {"ℹ","About","Version, updates, help",
          "about version update check crash log help developer github"}
     };
@@ -2848,11 +2845,11 @@ public class MainActivity extends Activity {
     private static final String[] SETTINGS_GROUPS = {
         "Browser", null, null,
         "You & autofill",
-        "Privacy & security", null, null,
+        "Privacy & security",
         "About"
     };
 
-    private static final int[] SETTINGS_IDS = {1, 4, 6, 0, 2, 3, 9, 8};
+    private static final int[] SETTINGS_IDS = {1, 4, 6, 0, 2, 8};
     private String catTitle(int sec) {
         for (int i = 0; i < SETTINGS_IDS.length; i++)
             if (SETTINGS_IDS[i] == sec) return SETTINGS_CATS[i][0] + " " + t(SETTINGS_CATS[i][1]);
@@ -2874,9 +2871,6 @@ public class MainActivity extends Activity {
             store.active() == null ? "Auto profile (form fill করলেই তৈরি হবে)"
                 : "Active: " + store.active().name,
             (adBlock ? "Ad-block on" : "Ad-block off") + " • Cookies: " + cookieMode,
-            "JS " + (jsOn ? "on" : "off") + " • Images " + (imagesOn ? "on" : "off")
-                + (desktop ? " • Desktop" : " • Mobile"),
-            (dataSaver ? "Data saver on" : "Data saver off") + " • Blocked " + blockedTotal,
             "Soft Browser " + currentVersionName()
         };
         // Search box: finds categories by name and by the deep
@@ -2893,7 +2887,7 @@ public class MainActivity extends Activity {
         final java.util.List<Integer> groupOf = new java.util.ArrayList<>();
         int curGroup = -1;
         int[] catColors = {0xFF0284C7, 0xFFDB2777, 0xFF059669,
-            0xFF7C3AED, 0xFF16A34A, 0xFF2563EB, 0xFFD97706, 0xFF475569};
+            0xFF7C3AED, 0xFF16A34A, 0xFF475569};
         for (int i = 0; i < SETTINGS_CATS.length; i++) {
             final int sec = i;
             if (SETTINGS_GROUPS[i] != null) {
@@ -3019,6 +3013,11 @@ break; }
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
             } catch (Exception e) { toast("Open Android Settings > Apps > Default apps"); }
         });
+        switchRow(lay, "Desktop mode", "Desktop site দেখাও / Show desktop sites",
+            desktop, v -> {
+            desktop = v; uaMode = v ? "desktop" : "mobile";
+            prefs.edit().putBoolean("desktop", v).putString("uamode", uaMode).apply();
+            applyToTabs(this::applyUa); web().reload(); });
         lay.addView(secHead("Language"));
         choiceRow(lay, "App language", bn() ? "বাংলা" : "English", () ->
             pick("App language", new String[]{"বাংলা","English"}, bn() ? 0 : 1, j -> {
@@ -3027,21 +3026,10 @@ break; }
                         .putString("help_lang", appLang).apply();
                     dlg.dismiss(); saveTabsState(true); recreate();
                 }));
-        choiceRow(lay, "Translate pages to", translateLang, () ->
-            pick("Translate to", new String[]{"বাংলা (bn)","English (en)","हिन्दी (hi)","العربية (ar)","اردو (ur)"},
-                java.util.Arrays.asList("bn","en","hi","ar","ur").indexOf(translateLang), j -> {
-                    translateLang = new String[]{"bn","en","hi","ar","ur"}[j];
-                    prefs.edit().putString("translatelang", translateLang).apply();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
-
         lay.addView(secHead("Tabs & startup"));
         switchRow(lay, "Restore tabs", "Reopen tabs on restart", restoreTabs, v -> {
             restoreTabs = v; prefs.edit().putBoolean("restore", v).apply();
             if (!v) prefs.edit().remove("tabs").apply(); });
-        switchRow(lay, "Homepage on startup", "Open homepage instead of restored tabs",
-            startupHomepage, v -> {
-            startupHomepage = v; prefs.edit().putBoolean("startuphomepage", v).apply(); });
         lay.addView(secHead("Exit"));
         switchRow(lay, "Confirm on exit", "Ask before closing", exitConfirm, v -> {
             exitConfirm = v; prefs.edit().putBoolean("exitconfirm", v).apply(); });
@@ -3054,9 +3042,11 @@ break; }
             adBlock = v; prefs.edit().putBoolean("adblock", v).apply(); web().reload(); });
         switchRow(lay, "Tracker blocking", "Block analytics/tracker hosts", trackerBlock, v -> {
             trackerBlock = v; prefs.edit().putBoolean("trackerblock", v).apply(); web().reload(); });
-        lay.addView(secHead("Privacy & security"));
-        choiceRow(lay, "Clear browsing data", "History, cache, cookies, form data — by time range",
-            this::clearBrowsingData);
+        switchRow(lay, "Pop-up / popunder blocker", "Block windows sites open without your tap",
+            popupBlock, v -> {
+            popupBlock = v; prefs.edit().putBoolean("popupblock", v).apply();
+            applyToTabs(w -> w.getSettings().setJavaScriptCanOpenWindowsAutomatically(!v)); });
+        lay.addView(secHead("Privacy"));
         choiceRow(lay, "Cookies", "allow".equals(cookieMode) ? "Allow all"
             : "thirdparty".equals(cookieMode) ? "Block third-party" : "Block all", () ->
             pick("Cookies", new String[]{"Allow all","Block third-party","Block all"},
@@ -3070,59 +3060,16 @@ break; }
                         .setAcceptThirdPartyCookies(w, "allow".equals(cookieMode)));
                     web().reload(); dlg.dismiss(); showSettingsSection(sec);
                 }));
+        choiceRow(lay, "Clear browsing data", "History, cache, cookies, form data — by time range",
+            this::clearBrowsingData);
+        lay.addView(secHead("Security"));
         switchRow(lay, "HTTPS upgrade", "Always upgrade http:// to https://", httpsUpgrade, v -> {
             httpsUpgrade = v; prefs.edit().putBoolean("httpsupgrade", v).apply(); });
         switchRow(lay, "Safe Browsing", "WebView safe-browsing checks", safeBrowsing, v -> {
             safeBrowsing = v; prefs.edit().putBoolean("safebrowsing", v).apply();
             applyToTabs(w -> { if (Build.VERSION.SDK_INT >= 26)
                 w.getSettings().setSafeBrowsingEnabled(v); }); });
-        lay.addView(secHead("Advanced ad-block"));
-        switchRow(lay, "Cosmetic filtering", "Hide ad boxes/banners left on the page (CSS)",
-            cosmeticBlock, v -> {
-            cosmeticBlock = v; prefs.edit().putBoolean("cosmeticblock", v).apply(); web().reload(); });
-        switchRow(lay, "Hide cookie banners", "Annoyance filter: cookie/consent banner লুকাও",
-            cookieBannerHide, v -> {
-            cookieBannerHide = v; prefs.edit().putBoolean("cookiebanner", v).apply(); web().reload(); });
-        switchRow(lay, "Strict mode",
-            "Block third-party scripts/iframes (কিছু সাইট ভাঙতে পারে)", strictMode, v -> {
-            strictMode = v; prefs.edit().putBoolean("strictmode", v).apply();
-            applyToTabs(w -> CookieManager.getInstance()
-                .setAcceptThirdPartyCookies(w, !v && "allow".equals(cookieMode)));
-            web().reload(); });
-        switchRow(lay, "Pop-up / popunder blocker", "Block windows sites open without your tap",
-            popupBlock, v -> {
-            popupBlock = v; prefs.edit().putBoolean("popupblock", v).apply();
-            applyToTabs(w -> w.getSettings().setJavaScriptCanOpenWindowsAutomatically(!v)); });
-        choiceRow(lay, "Custom block rules", customRules.size() + " rules — add / edit / delete",
-            () -> { dlg.dismiss(); showCustomRules(); });
-        choiceRow(lay, "Whitelisted sites", shieldsOff.size() + " sites (shields down)",
-            () -> { dlg.dismiss(); showWhitelist(); });
-        choiceRow(lay, "Filter list URL",
-            filterListUrl.isEmpty() ? "Hosts-format list (যেমন StevenBlack hosts)"
-                : filterListUrl + " • " + filterHosts.size() + " hosts", () -> {
-            EditText e = new EditText(this); e.setText(filterListUrl);
-            e.setHint(t("https://…/hosts"));
-            new AlertDialog.Builder(this).setTitle(t("Filter list URL")).setView(e)
-                .setPositiveButton(t("Save & update"), (d2, j) -> {
-                    filterListUrl = e.getText().toString().trim();
-                    prefs.edit().putString("filterlisturl", filterListUrl).apply();
-                    updateFilterList(); dlg.dismiss(); showSettingsSection(sec);
-                }).setNegativeButton(t("Cancel"), null).show();
-        });
-        choiceRow(lay, "Blocked counter",
-            "মোট " + blockedTotal + " (ads " + blockedAds + " • trackers " + blockedTrackers + ")",
-            () -> new AlertDialog.Builder(this).setTitle(t("Blocked counter"))
-                .setMessage(t("মোট blocked: ") + blockedTotal + "\nAds: " + blockedAds
-                    + "\nTrackers: " + blockedTrackers)
-                .setPositiveButton(t("OK"), null)
-                .setNeutralButton(t("Reset counter"), (d2, j) -> {
-                    blockedTotal = 0; blockedAds = 0; blockedTrackers = 0;
-                    blockedPerSite.clear(); saveShieldsState();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }).show());
-                        break; }
-            case 3: {
-        lay.addView(secHead("Content"));
+        lay.addView(secHead("Site permissions"));
         switchRow(lay, "JavaScript", "Allow sites to run JavaScript", jsOn, v -> {
             jsOn = v; prefs.edit().putBoolean("js", v).apply();
             applyToTabs(w -> w.getSettings().setJavaScriptEnabled(v)); web().reload(); });
@@ -3130,10 +3077,6 @@ break; }
             imagesOn = v; prefs.edit().putBoolean("images", v).apply();
             applyToTabs(w -> { w.getSettings().setLoadsImagesAutomatically(v);
                 w.getSettings().setBlockNetworkImage(!v); }); web().reload(); });
-        switchRow(lay, "Autoplay", "Allow media to autoplay with sound", autoplay, v -> {
-            autoplay = v; prefs.edit().putBoolean("autoplay", v).apply();
-            applyToTabs(w -> w.getSettings().setMediaPlaybackRequiresUserGesture(!v)); });
-        lay.addView(secHead("Permissions"));
         choiceRow(lay, "Location", locationMode, () ->
             pick("Location", new String[]{"Ask","Allow","Block"},
                 "allow".equals(locationMode) ? 1 : "block".equals(locationMode) ? 2 : 0, j -> {
@@ -3157,91 +3100,6 @@ break; }
                         ensurePerm(android.Manifest.permission.POST_NOTIFICATIONS);
                     dlg.dismiss(); showSettingsSection(sec);
                 }));
-        lay.addView(secHead("Identity"));
-        choiceRow(lay, "User-agent", uaMode, () ->
-            pick("User-agent", new String[]{"Mobile","Desktop","Custom…"},
-                "desktop".equals(uaMode) ? 1 : "custom".equals(uaMode) ? 2 : 0, j -> {
-                    if (j == 2) {
-                        EditText e = new EditText(this); e.setText(customUa); e.setHint(t("Custom user-agent"));
-                        new AlertDialog.Builder(this).setTitle(t("Custom UA")).setView(e)
-                            .setPositiveButton(t("Save"), (d3, k) -> {
-                                customUa = e.getText().toString().trim(); uaMode = "custom";
-                                prefs.edit().putString("customua", customUa).putString("uamode", uaMode).apply();
-                                applyToTabs(this::applyUa); web().reload();
-                            }).setNegativeButton(t("Cancel"), null).show();
-                    } else {
-                        uaMode = j == 1 ? "desktop" : "mobile"; desktop = j == 1;
-                        prefs.edit().putString("uamode", uaMode).putBoolean("desktop", desktop).apply();
-                        applyToTabs(this::applyUa); web().reload();
-                    }
-                }));
-
-                        break; }
-            case 9: {
-        lay.addView(secHead("Performance"));
-        switchRow(lay, "Data saver", "Mobile data-তে images বন্ধ (WiFi-তে চলবে)", dataSaver, v -> {
-            dataSaver = v; prefs.edit().putBoolean("datasaver", v).apply();
-            applyToTabs(w -> applyPerSite(w, w.getUrl())); web().reload(); });
-        switchRow(lay, "Prefetch links", "Page-এর same-site link আগেই load করে রাখো", prefetchOn, v -> {
-            prefetchOn = v; prefs.edit().putBoolean("prefetch", v).apply(); web().reload(); });
-        choiceRow(lay, "Cache mode", cacheModePref, () ->
-            pick("Cache mode", new String[]{"Default","Cache else network","No cache","Cache only"},
-                java.util.Arrays.asList("default","cache_else","no_cache","cache_only")
-                    .indexOf(cacheModePref), j -> {
-                    cacheModePref = new String[]{"default","cache_else","no_cache","cache_only"}[j];
-                    prefs.edit().putString("cachemode", cacheModePref).apply();
-                    applyToTabs(w -> { if (!incognitoTabs.contains(w))
-                        w.getSettings().setCacheMode(j == 1 ? WebSettings.LOAD_CACHE_ELSE_NETWORK
-                            : j == 2 ? WebSettings.LOAD_NO_CACHE
-                            : j == 3 ? WebSettings.LOAD_CACHE_ONLY : WebSettings.LOAD_DEFAULT); });
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
-        lay.addView(secHead("Privacy"));
-        switchRow(lay, "Clear data on exit", "App বন্ধ করলে cache/cookies/history মুছে যাবে",
-            clearOnExit, v -> {
-            clearOnExit = v; prefs.edit().putBoolean("clearonexit", v).apply(); });
-        choiceRow(lay, "Fingerprint protection",
-            new String[]{"Off","Basic (generic UA)","Strict (UA + navigator/canvas)"}[fingerprintLevel],
-            () -> pick("Fingerprint protection",
-                new String[]{"Off","Basic (generic UA)","Strict (UA + navigator/canvas)"},
-                fingerprintLevel, j -> {
-                    fingerprintLevel = j; fingerprintShield = j >= 1;
-                    prefs.edit().putInt("fingerprintlevel", j)
-                        .putBoolean("fingerprint", fingerprintShield).apply();
-                    applyToTabs(this::applyUa); web().reload();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
-        switchRow(lay, "WebRTC leak protection",
-            "RTCPeerConnection বন্ধ — IP leak কমবে (video call সাইট ভাঙতে পারে)", webrtcBlock, v -> {
-            webrtcBlock = v; prefs.edit().putBoolean("webrtcblock", v).apply(); web().reload(); });
-        choiceRow(lay, "Referrer policy", referrerPolicy, () ->
-            pick("Referrer policy",
-                new String[]{"Default","No referrer","Same origin","Strict origin"},
-                java.util.Arrays.asList("default","no_referrer","same_origin","strict")
-                    .indexOf(referrerPolicy), j -> {
-                    referrerPolicy = new String[]{"default","no_referrer","same_origin","strict"}[j];
-                    prefs.edit().putString("referrerpolicy", referrerPolicy).apply();
-                    web().reload(); dlg.dismiss(); showSettingsSection(sec);
-                }));
-        lay.addView(secHead("Security"));
-        choiceRow(lay, "Mixed content (http on https)", mixedContentMode, () ->
-            pick("Mixed content", new String[]{"Compatibility","Always allow","Never allow"},
-                java.util.Arrays.asList("compat","always","never").indexOf(mixedContentMode), j -> {
-                    mixedContentMode = new String[]{"compat","always","never"}[j];
-                    prefs.edit().putString("mixedcontent", mixedContentMode).apply();
-                    applyToTabs(w -> w.getSettings().setMixedContentMode(
-                        j == 1 ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        : j == 2 ? WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE));
-                    web().reload(); dlg.dismiss(); showSettingsSection(sec);
-                }));
-        choiceRow(lay, "Certificate errors", certMode, () ->
-            pick("Certificate errors", new String[]{"Ask me","Block always","Proceed always"},
-                java.util.Arrays.asList("ask","block","proceed").indexOf(certMode), j -> {
-                    certMode = new String[]{"ask","block","proceed"}[j];
-                    prefs.edit().putString("certmode", certMode).apply();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
                         break; }
             case 4: {
         lay.addView(secHead("Theme"));
@@ -3260,25 +3118,10 @@ break; }
             web().reload(); });
         lay.addView(secHead("Reading"));
         choiceRow(lay, "Text size", prefs.getInt("textZoom", 100) + "%", () -> zoomDialog());
-        choiceRow(lay, "Default page zoom",
-            prefs.getInt("pageZoom", 0) == 0 ? "Auto" : prefs.getInt("pageZoom", 0) + "%", () ->
-            pick("Default page zoom", new String[]{"Auto","75%","100%","125%","150%"},
-                new int[]{0,75,100,125,150}.length == 0 ? 0
-                : java.util.Arrays.asList(0,75,100,125,150).indexOf(prefs.getInt("pageZoom", 0)), j -> {
-                    int v = new int[]{0,75,100,125,150}[j];
-                    prefs.edit().putInt("pageZoom", v).apply();
-                    applyToTabs(w -> w.setInitialScale(v)); web().reload();
-                }));
-        lay.addView(secHead("Layout"));
         switchRow(lay, "Toolbar at bottom", "Address bar at the bottom (Chrome/Brave style)",
             toolbarBottom, v -> {
             toolbarBottom = v; prefs.edit().putBoolean("toolbarbottom", v).apply();
             dlg.dismiss(); recreate(); });
-        switchRow(lay, "Keep screen on", "Don't let the screen sleep", keepScreenOn, v -> {
-            keepScreenOn = v; prefs.edit().putBoolean("keepscreen", v).apply(); applyWindowPrefs(); });
-
-        switchRow(lay, "Lock portrait", "Keep portrait orientation", orientLock, v -> {
-            orientLock = v; prefs.edit().putBoolean("orientlock", v).apply(); applyWindowPrefs(); });
 break; }
             case 6: {
         lay.addView(secHead("Saving"));
@@ -4548,7 +4391,7 @@ break; }
             String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (v != null && !v.isEmpty()) return v;
         } catch (Exception ignored) {}
-        return "2.6";
+        return "2.7";
     }
     private String updateIntervalLabel(int h) {
         return h == 6 ? "Every 6 hours" : h == 12 ? "Every 12 hours"
@@ -4650,7 +4493,8 @@ break; }
                     prefs.edit().remove("update_pending")
                         .remove("update_notified").apply();
                     if (manual) runOnUiThread(() ->
-                        toast("আপডেট নেই, সর্বশেষ ভার্সন চলছে"));
+                        toast("আপডেট নেই — latest v" + latest
+                            + ", আপনার v" + currentVersionName()));
                 }
             } catch (Exception e) {
                 if (manual) runOnUiThread(() ->

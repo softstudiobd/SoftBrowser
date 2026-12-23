@@ -4,6 +4,15 @@ All notable changes to Soft Browser are documented here.
 Version names match the Git tags (`v2.3` = versionName `2.3`) and the
 `versionCode` in `app/build.gradle`.
 
+## [2.7] — 2026-12-23 (versionCode 34)
+
+- Settings slimmed to essentials only: **6 categories** (Basics,
+  Appearance, Downloads, Autofill & profiles, Privacy & security,
+  About), duplicate/unneeded rows removed, **Desktop mode** switch
+  in Basics at the front.
+- Update check: stale settings from old installs cleared; manual
+  check reports latest vs installed version.
+
 ## [2.6] — 2026-12-23 (versionCode 33)
 
 - Same app as v2.5; released to verify auto-update detection.

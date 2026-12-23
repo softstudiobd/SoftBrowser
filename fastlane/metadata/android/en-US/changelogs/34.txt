@@ -1,0 +1,1 @@
+Settings slimmed to essentials only: 6 categories, duplicates removed, Desktop mode in Basics. Update check fixed.
