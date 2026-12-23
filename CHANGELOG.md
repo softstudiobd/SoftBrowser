@@ -4,6 +4,18 @@ All notable changes to Soft Browser are documented here.
 Version names match the Git tags (`v2.3` = versionName `2.3`) and the
 `versionCode` in `app/build.gradle`.
 
+## [2.5] — 2026-12-23 (versionCode 32)
+
+- Address-bar suggestions redesigned: at most **3 compact rows**,
+  title + site name only (never the full long address), and the
+  panel **slides up/down between 3 snap places** (under the toolbar,
+  middle, just above the keyboard) with a drag handle; it never
+  covers the keyboard and remembers its place.
+- Fewer search **security checks**: link prefetch no longer runs on
+  search-engine pages (the burst of prefetched searches looked
+  automated), security-check pages no longer enter history, and
+  cookies are flushed so a solved check stays solved.
+
 ## [2.4] — 2026-12-21 (versionCode 31)
 
 - Settings reorganized Chrome/Brave style: grouped categories

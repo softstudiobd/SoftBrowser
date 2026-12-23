@@ -10,14 +10,14 @@ RepoType: git
 Repo: https://github.com/softstudiobd/SoftBrowser.git
 
 Builds:
-  - versionName: '2.4'
-    versionCode: 31
-    commit: v2.4
+  - versionName: '2.5'
+    versionCode: 32
+    commit: v2.5
     subdir: app
     gradle:
       - fdroid
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '2.4'
-CurrentVersionCode: 31
+CurrentVersion: '2.5'
+CurrentVersionCode: 32

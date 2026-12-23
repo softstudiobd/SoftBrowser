@@ -968,31 +968,117 @@ public class MainActivity extends Activity {
         }
     }
     private PopupWindow suggestPopup;
+    // Address suggestions: at most 3 compact rows (title + site name
+    // only, never the full long address). The panel has a drag handle
+    // and slides up/down between 3 snap places: under the toolbar,
+    // middle, and just above the keyboard. It never covers the
+    // keyboard. The chosen place is remembered.
+    private int suggestPos = -1; // 0 top, 1 middle, 2 above keyboard
+    private int[] suggestSnapYs(int panelH) {
+        android.graphics.Rect vis = new android.graphics.Rect();
+        root.getWindowVisibleDisplayFrame(vis); // bottom = keyboard top
+        int[] loc = new int[2]; toolbar.getLocationOnScreen(loc);
+        int top = toolbarBottom ? vis.top + dp(8) : loc[1] + toolbar.getHeight() + dp(4);
+        int bottom = Math.max(top, vis.bottom - panelH - dp(8));
+        int mid = top + Math.max(0, (bottom - top) / 2);
+        return new int[]{top, mid, bottom};
+    }
     private void showSuggestions(String q) {
         q = q.trim().replace("🔒 ", "").replace("⚠ ", "").toLowerCase(Locale.ROOT);
         if (q.length() < 2) { if (suggestPopup != null) suggestPopup.dismiss(); return; }
         List<String[]> matches = new ArrayList<>();
-        for (String key : new String[]{"bookmarks", "history"})
-            for (String[] e : getList(key))
-                if (e != null && e.length >= 2 && e[0] != null && e[1] != null
-                    && (e[0].toLowerCase(Locale.ROOT).contains(q) || e[1].toLowerCase(Locale.ROOT).contains(q)))
-                    matches.add(e);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String key : new String[]{"bookmarks", "history"}) {
+            for (String[] e : getList(key)) {
+                if (e == null || e.length < 2 || e[0] == null || e[1] == null) continue;
+                String u = e[1].toLowerCase(Locale.ROOT);
+                if (u.contains("/sorry/") || u.contains("google_abuse")) continue;
+                if (!(e[0].toLowerCase(Locale.ROOT).contains(q) || u.contains(q))) continue;
+                if (!seen.add(u)) continue;
+                matches.add(e);
+                if (matches.size() >= 3) break;
+            }
+            if (matches.size() >= 3) break;
+        }
         if (matches.isEmpty()) { if (suggestPopup != null) suggestPopup.dismiss(); return; }
-        if (matches.size() > 6) matches = matches.subList(0, 6);
         LinearLayout lay = new LinearLayout(this);
         lay.setOrientation(LinearLayout.VERTICAL);
-        lay.setBackgroundColor(barBg()); lay.setPadding(dp(8), dp(4), dp(8), dp(4));
+        android.graphics.drawable.GradientDrawable bgd = new android.graphics.drawable.GradientDrawable();
+        bgd.setColor(barBg()); bgd.setCornerRadius(dp(14));
+        bgd.setStroke(dp(1), softLine());
+        lay.setBackground(bgd); lay.setPadding(dp(8), dp(2), dp(8), dp(6));
+        lay.setElevation(dp(6));
+        // drag handle
+        TextView handle = new TextView(this);
+        handle.setText("━"); handle.setTextSize(10); handle.setTextColor(muted());
+        handle.setGravity(Gravity.CENTER); handle.setPadding(0, dp(2), 0, dp(2));
+        lay.addView(handle);
         for (String[] e : matches) {
-            TextView t = new TextView(this);
-            t.setText("↗ " + e[0] + "\n" + e[1]); t.setTextSize(12); t.setTextColor(fg());
-            t.setPadding(dp(6), dp(6), dp(6), dp(6));
-            t.setOnClickListener(v -> { if (suggestPopup != null) suggestPopup.dismiss(); loadUrl(e[1]); });
-            lay.addView(t);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(6), dp(7), dp(6), dp(7));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setClickable(false); texts.setFocusable(false);
+            TextView title = rowText(e[0], 13, fg());
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            String host = hostOf(e[1]);
+            TextView site = rowText(host.isEmpty() ? e[1] : host, 11, muted());
+            site.setSingleLine(true);
+            site.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(title); texts.addView(site);
+            row.addView(rowText("↗", 13, muted()));
+            row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+            makeRowTappable(row, () -> {
+                if (suggestPopup != null) suggestPopup.dismiss();
+                loadUrl(e[1]);
+            });
+            lay.addView(row);
         }
         if (suggestPopup != null) suggestPopup.dismiss();
-        suggestPopup = new PopupWindow(lay, toolbar.getWidth() - dp(16), ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        int width = toolbar.getWidth() - dp(16);
+        suggestPopup = new PopupWindow(lay, width, ViewGroup.LayoutParams.WRAP_CONTENT, false);
         suggestPopup.setOutsideTouchable(true);
-        suggestPopup.showAsDropDown(toolbar, dp(8), 0);
+        lay.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        final int panelH = lay.getMeasuredHeight();
+        if (suggestPos < 0) suggestPos = prefs.getInt("suggestpos", 0);
+        int[] ys = suggestSnapYs(panelH);
+        suggestPopup.showAtLocation(root, Gravity.NO_GRAVITY, dp(8), ys[suggestPos]);
+        // slide up/down with the handle; release snaps to nearest place
+        final float[] downY = new float[1];
+        final int[] startY = new int[1];
+        handle.setOnTouchListener((v, ev) -> {
+            if (suggestPopup == null || !suggestPopup.isShowing()) return false;
+            int[] snaps = suggestSnapYs(panelH);
+            switch (ev.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY[0] = ev.getRawY();
+                    startY[0] = snaps[suggestPos];
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int y = startY[0] + (int) (ev.getRawY() - downY[0]);
+                    y = Math.max(snaps[0], Math.min(snaps[2], y));
+                    suggestPopup.update(dp(8), y, width, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    int y = startY[0] + (int) (ev.getRawY() - downY[0]);
+                    int best = 0;
+                    for (int i = 1; i < 3; i++)
+                        if (Math.abs(snaps[i] - y) < Math.abs(snaps[best] - y)) best = i;
+                    suggestPos = best;
+                    prefs.edit().putInt("suggestpos", best).apply();
+                    suggestPopup.update(dp(8), snaps[best], width,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                    return true;
+                }
+            }
+            return false;
+        });
     }
 
 
@@ -1140,9 +1226,12 @@ public class MainActivity extends Activity {
             js.append("var m=document.createElement('meta');m.name='referrer';m.content='")
               .append(pol).append("';if(document.head)document.head.appendChild(m);");
         }
-        if (prefetchOn) {
+        boolean searchHost = host.contains("google.") || host.contains("bing.com")
+            || host.contains("duckduckgo.com");
+        if (prefetchOn && !searchHost) {
             js.append("try{var seen={},n=0,ls=document.querySelectorAll('a[href]');")
               .append("for(var i=0;i<ls.length&&n<10;i++){var h=ls[i].href;")
+              .append("if(h&&(h.indexOf('/search')>=0||h.indexOf('google_abuse')>=0))continue;")
               .append("if(h&&h.indexOf(location.origin)===0&&!seen[h]){seen[h]=1;n++;")
               .append("var l=document.createElement('link');l.rel='prefetch';l.href=h;")
               .append("document.head&&document.head.appendChild(l);}}}catch(e){}");
@@ -1566,6 +1655,7 @@ public class MainActivity extends Activity {
                 "(function(){var s=document.createElement('style');s.id='__softdark';"
                 + "s.innerHTML='html{filter:invert(0.92) hue-rotate(180deg);background:#111}img,video{filter:invert(1) hue-rotate(180deg)}';"
                 + "if(!document.getElementById('__softdark'))document.head.appendChild(s);})()", null);
+            try { CookieManager.getInstance().flush(); } catch (Throwable ignored) {}
             injectAdvanced(w, url);
             // Any text copyable: long-press selects text on any page,
             // even sites that disable selection. Paste works in fields.
@@ -2593,6 +2683,8 @@ public class MainActivity extends Activity {
     }
     private void addHistory(String title, String url) {
         if (url == null || url.contains("softbrowser.home")) return;
+        String lu = url.toLowerCase(Locale.ROOT);
+        if (lu.contains("/sorry/") || lu.contains("google_abuse")) return;
         List<String[]> l = getList("history");
         l.removeIf(s -> s[1].equals(url));
         l.add(0, new String[]{title == null ? url : title, url, "", String.valueOf(System.currentTimeMillis())});
@@ -4489,7 +4581,7 @@ break; }
             String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (v != null && !v.isEmpty()) return v;
         } catch (Exception ignored) {}
-        return "2.4";
+        return "2.5";
     }
     private String updateIntervalLabel(int h) {
         return h == 6 ? "Every 6 hours" : h == 12 ? "Every 12 hours"
@@ -4745,6 +4837,7 @@ break; }
     }
     @Override protected void onPause() {
         super.onPause();
+        try { CookieManager.getInstance().flush(); } catch (Throwable ignored) {}
         if (restoreTabs) saveTabsState(false);
     }
     @Override public void onBackPressed() {
