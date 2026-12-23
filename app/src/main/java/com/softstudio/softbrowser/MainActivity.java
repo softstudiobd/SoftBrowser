@@ -4519,38 +4519,48 @@ break; }
         String repo = DEFAULT_UPDATE_REPO;
         new Thread(() -> {
             try {
+                // No api.github.com (its unauthenticated rate limit on
+                // shared mobile IPs made checks silently fail).
+                // github.com/.../releases/latest redirects to the
+                // newest tag; read the tag from the redirect.
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                    new java.net.URL("https://api.github.com/repos/" + repo
+                    new java.net.URL("https://github.com/" + repo
                         + "/releases/latest").openConnection();
+                c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(10000); c.setReadTimeout(15000);
-                c.setRequestProperty("Accept", "application/vnd.github+json");
                 c.setRequestProperty("User-Agent", "SoftBrowser/" + currentVersionName());
                 int code = c.getResponseCode();
-                if (code != 200) { // repo/release not created yet: stay silent on auto
-                    if (manual) runOnUiThread(() ->
-                        toast("আপডেট চেক করা যায়নি (GitHub repo/release পাওয়া যায়নি)"));
+                String loc = c.getHeaderField("Location");
+                String tag = "";
+                if (loc != null && loc.contains("/releases/tag/"))
+                    tag = loc.substring(loc.indexOf("/releases/tag/") + 14)
+                        .split("[/?#]")[0].trim();
+                if (tag.isEmpty()) {
+                    if (manual) runOnUiThread(() -> toast(
+                        "আপডেট চেক করা যায়নি (code " + code + ")"));
                     return;
                 }
-                StringBuilder sb = new StringBuilder();
-                try (BufferedReader r = new BufferedReader(
-                        new InputStreamReader(c.getInputStream(), "UTF-8"))) {
-                    String line; while ((line = r.readLine()) != null) sb.append(line);
-                }
-                JSONObject rel = new JSONObject(sb.toString());
-                String tag = rel.optString("tag_name", "").trim();
-                String notes = rel.optString("body", "").trim();
-                String htmlUrl = rel.optString("html_url", "");
-                String apkUrl = "", apkName = "";
-                JSONArray assets = rel.optJSONArray("assets");
-                if (assets != null) for (int i = 0; i < assets.length(); i++) {
-                    JSONObject a = assets.optJSONObject(i);
-                    if (a == null) continue;
-                    String n = a.optString("name", "");
-                    if (n.toLowerCase(Locale.ROOT).endsWith(".apk")) {
-                        apkUrl = a.optString("browser_download_url", "");
-                        apkName = n; break;
+                String htmlUrl = "https://github.com/" + repo + "/releases/tag/" + tag;
+                String apkName = "SoftBrowser-" + tag + ".apk";
+                String apkUrl = "https://github.com/" + repo
+                    + "/releases/download/" + tag + "/" + apkName;
+                String notes = "";
+                try { // release notes are best-effort only
+                    java.net.HttpURLConnection a = (java.net.HttpURLConnection)
+                        new java.net.URL("https://api.github.com/repos/" + repo
+                            + "/releases/tags/" + tag).openConnection();
+                    a.setConnectTimeout(8000); a.setReadTimeout(10000);
+                    a.setRequestProperty("Accept", "application/vnd.github+json");
+                    a.setRequestProperty("User-Agent", "SoftBrowser/" + currentVersionName());
+                    if (a.getResponseCode() == 200) {
+                        StringBuilder sb = new StringBuilder();
+                        try (BufferedReader r = new BufferedReader(
+                                new InputStreamReader(a.getInputStream(), "UTF-8"))) {
+                            String line; while ((line = r.readLine()) != null) sb.append(line);
+                        }
+                        notes = new JSONObject(sb.toString()).optString("body", "").trim();
                     }
-                }
+                } catch (Exception ignored) {}
                 prefs.edit().putLong("update_last_check", System.currentTimeMillis()).apply();
                 String latest = tag.replaceFirst("^[vV]", "");
                 if (!latest.isEmpty() && compareVersions(latest, currentVersionName()) > 0) {
@@ -4572,7 +4582,7 @@ break; }
                             prefs.edit().putString("update_autodl", fTag).apply();
                             toast("নতুন update " + fTag + " download হচ্ছে…");
                             downloadUpdate(fUrl, fName, fTag);
-                        } else if (!fTag.equals(updateDialogShownTag)) {
+                        } else if (manual || !fTag.equals(updateDialogShownTag)) {
                             updateDialogShownTag = fTag;
                             showUpdateDialog(fTag, fNotes, fUrl, fName, fHtml);
                         }
