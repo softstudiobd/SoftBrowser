@@ -2183,12 +2183,18 @@ public class MainActivity extends Activity {
     private void showMenuInner() {
         // Chrome-like menu sheet: icon + label rows
         // Profile is the app's main feature: first in the grid.
+        // Most-needed settings live here in the menu too (front),
+        // with their ON/OFF state shown.
         String[][] grid = {
             {"⚡","Autofill"},{"🔖","Bookmarks"},{"🕘","History"},{"⬇","Downloads"},
+            {"🖥", desktop ? "Desktop ✓" : "Desktop"},
+            {"🚫", adBlock ? "Ad-block ✓" : "Ad-block"},
+            {"🌙", webDark ? "Web dark ✓" : "Web dark"},
+            {"⚙","Settings"},
             {"🔍","Find"},{"📖","Reader"},{"🌐","Translate"},{"⧉","Copy link"},
             {"📄","PDF"},{"📸","Screenshot"}
         };
-        int[] gridAction = {34,13,14,15,16,17,18,22,19,20};
+        int[] gridAction = {34,13,14,15,23,35,36,26,16,17,18,22,19,20};
         String[][] list = {
             {"","🖼 Image tools"},
             {"🖼","Image tools (resize, offline)"},
@@ -2197,9 +2203,9 @@ public class MainActivity extends Activity {
             {"↩","Reopen closed tab"},{"✕","Close tab"},
             {"","⚙ Browser"},
             {"🛡", L("Shields (blocked: ", "সুরক্ষা (ব্লক: ") + blockedTotal + ")"},{"🗂","Tab groups"},
-            {"❓","Help / ব্যবহার বিধি"},{"⚙","Settings"}
+            {"❓","Help / ব্যবহার বিধি"}
         };
-        int[] listAction = {-1,29,-1,4,5,6,7,8,-1,30,31,33,26};
+        int[] listAction = {-1,29,-1,4,5,6,7,8,-1,30,31,33};
         ScrollView sv = new ScrollView(this);
         LinearLayout lay = new LinearLayout(this);
         lay.setOrientation(LinearLayout.VERTICAL); lay.setBackgroundColor(barBg());
@@ -2319,6 +2325,15 @@ public class MainActivity extends Activity {
             case 32: showCrashLog(false); break;
             case 33: showHelp(); break;
             case 34: showAutofillHub(); break;
+            case 35: adBlock = !adBlock;
+                     prefs.edit().putBoolean("adblock", adBlock).apply();
+                     toast(adBlock ? "Ad-block ON" : "Ad-block OFF"); web().reload(); break;
+            case 36: webDark = !webDark;
+                     prefs.edit().putBoolean("webdark", webDark).apply();
+                     applyToTabs(w -> { if (Build.VERSION.SDK_INT >= 29)
+                         w.getSettings().setForceDark(webDark
+                             ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF); });
+                     toast(webDark ? "Web dark ON" : "Web dark OFF"); web().reload(); break;
         }
     }
 
