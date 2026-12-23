@@ -1,1 +1,1 @@
-Address suggestions: max 3 compact rows, site name only, slide up/down between 3 places. Fewer search security checks.
+Compact sliding suggestions, fewer security checks, settings cleaned (no duplicates, nothing deep), auto update check whenever network arrives.

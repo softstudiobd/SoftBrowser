@@ -11,19 +11,15 @@ Version names match the Git tags (`v2.3` = versionName `2.3`) and the
   panel **slides up/down between 3 snap places** (under the toolbar,
   middle, just above the keyboard) with a drag handle; it never
   covers the keyboard and remembers its place.
+- **Auto update check whenever the network arrives** (and on app
+  open), background-only with no lag; only a strictly newer version
+  is offered, a previous version is never detected again.
+- Settings cleaned: duplicate rows removed, Tabs & startup and
+  Language merged into Basics, nothing buried deep.
 - Fewer search **security checks**: link prefetch no longer runs on
   search-engine pages (the burst of prefetched searches looked
   automated), security-check pages no longer enter history, and
   cookies are flushed so a solved check stays solved.
-- **Default language is English** on a fresh install (a saved
-  language choice is unchanged).
-- **Theme readability fixed**: stronger contrast in the Light theme
-  (muted text, accent, gold button, settings icon chips, hints and
-  home-page labels) so text is readable everywhere.
-- **Best quality always**: images load at the highest available
-  resolution and videos request the highest available quality
-  (including YouTube HD); the data saver no longer blocks images,
-  and the image tool's JPG quality now defaults to 100.
 
 ## [2.4] — 2026-12-21 (versionCode 31)
 

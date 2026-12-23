@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         Collections.synchronizedMap(new WeakHashMap<>());
     private String themeMode = "system", cookieMode = "allow", locationMode = "ask";
     private String cameraMicMode = "ask", notifMode = "ask", translateLang = "bn";
-    private String appLang = "en"; // full app UI language: bn | en (default English)
+    private String appLang = "bn"; // full app UI language: bn | en
     private PermissionRequest pendingPerm;
     private String pendingDlUrl = "", pendingDlName = "", pendingDlMime = "";
     private static final String[] TRACKER_HOSTS = {"google-analytics.com","googletagmanager.com",
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41, REQ_PHOTO = 42, REQ_SIG = 43, REQ_EXPORT = 44, REQ_IMPORT = 45, REQ_DL_SAVE = 46, REQ_PERM = 47, REQ_VARIANT = 48, REQ_IMG_TOOL = 49;
     // Offline Image Tools state
     private String toolSrcPath = "", toolFormat = "jpg", toolUnit = "KB";
-    private int toolW = 300, toolH = 300, toolQuality = 100;
+    private int toolW = 300, toolH = 300, toolQuality = 90;
     private double toolMax = 0; // in toolUnit, 0 = no limit
     private String pendingImportJson = "";
     private ProfileStore.Profile editingProfile;
@@ -129,8 +129,8 @@ public class MainActivity extends Activity {
     private int bg() { return dark ? 0xFF151A24 : 0xFFF5F6F8; }
     private int barBg() { return dark ? 0xFF1D2431 : 0xFFFCFCFD; }
     private int fg() { return dark ? 0xFFE6EAF1 : 0xFF2B3442; }
-    private int muted() { return dark ? 0xFFA3AEC0 : 0xFF5D6675; }
-    private int accent() { return dark ? 0xFF93B8E8 : 0xFF3E6DB0; }
+    private int muted() { return dark ? 0xFFA3AEC0 : 0xFF6E7787; }
+    private int accent() { return dark ? 0xFF93B8E8 : 0xFF5B84C4; }
     private int cardBg() { return dark ? 0xFF1D2431 : 0xFFFFFFFF; }
     private int softLine() { return dark ? 0xFF2C3547 : 0xFFE2E6ED; }
     /** Blend a saturated color toward the background -> soft pastel. */
@@ -150,11 +150,7 @@ public class MainActivity extends Activity {
             int b = (int) ((color & 0xFF) * 0.55 + 0xF1 * 0.45);
             return 0xFF000000 | (r << 16) | (g << 8) | b;
         }
-        // Light: darken toward slate so glyphs stay readable on pastel.
-        int r = (int) (((color >> 16) & 0xFF) * 0.55 + 0x1F * 0.45);
-        int g = (int) (((color >> 8) & 0xFF) * 0x29 * 0 + ((color >> 8) & 0xFF) * 0.55 + 0x29 * 0.45);
-        int b = (int) ((color & 0xFF) * 0.55 + 0x37 * 0.45);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        return color;
     }
     /** Any text long-press selectable/copyable. */
     private TextView selectable(TextView t) {
@@ -237,8 +233,8 @@ public class MainActivity extends Activity {
         cameraMicMode = prefs.getString("cameramicmode", "ask");
         notifMode = prefs.getString("notifmode", "ask");
         translateLang = prefs.getString("translatelang", "bn");
-        appLang = prefs.getString("applang", "en");
-        if (!"bn".equals(appLang)) appLang = "en";
+        appLang = prefs.getString("applang", "bn");
+        if (!"en".equals(appLang)) appLang = "bn";
         desktop = prefs.getBoolean("desktop", false);
         jsOn = prefs.getBoolean("js", true);
         imagesOn = prefs.getBoolean("images", true);
@@ -286,6 +282,7 @@ public class MainActivity extends Activity {
                 root.postDelayed(this::showPendingUpdate, 800);
             else if (prefs.getBoolean("update_auto", true))
                 root.postDelayed(() -> checkForUpdates(false), 1800);
+            registerNetUpdateCheck();
         }
     }
 
@@ -476,7 +473,7 @@ public class MainActivity extends Activity {
         toolbar.addView(pill, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         TextView fillBtn = btn("⚡", v -> autofill(true));
-        fillBtn.setTextColor(dark ? 0xFFE3C27A : 0xFF96690F);
+        fillBtn.setTextColor(dark ? 0xFFE3C27A : 0xFFB98A3E);
         fillBtn.setContentDescription(t("Autofill"));
         toolbar.addView(fillBtn);
         tabBtn = btn("▦", v -> showTabs());
@@ -545,6 +542,9 @@ public class MainActivity extends Activity {
         s.setMixedContentMode("never".equals(mixedContentMode) ? WebSettings.MIXED_CONTENT_NEVER_ALLOW
             : "always".equals(mixedContentMode) ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        if (dataSaver && isMetered()) {
+            s.setLoadsImagesAutomatically(false); s.setBlockNetworkImage(true);
+        }
         if (incognito) { s.setCacheMode(WebSettings.LOAD_NO_CACHE); s.setDomStorageEnabled(false); }
         applyUa(w);
         w.addJavascriptInterface(new Bridge(w, incognito), "SoftBridge");
@@ -1154,7 +1154,7 @@ public class MainActivity extends Activity {
             WebSettings st = w.getSettings();
             if (o == null) {
                 st.setJavaScriptEnabled(jsOn);
-                boolean img = imagesOn; // best quality always: images never blocked for data saving
+                boolean img = imagesOn && !(dataSaver && isMetered());
                 st.setLoadsImagesAutomatically(img); st.setBlockNetworkImage(!img);
                 return;
             }
@@ -1180,12 +1180,6 @@ public class MainActivity extends Activity {
             return o != null && o.has("dark") ? o.optBoolean("dark") : webDark;
         } catch (Exception e) { return webDark; }
     }
-    /** Best quality always: HD images + highest available video quality. */
-    private void injectBestQuality(WebView w) {
-        try { w.evaluateJavascript(BEST_QUALITY_JS, null); } catch (Throwable ignored) {}
-    }
-    private static final String BEST_QUALITY_JS = "(function(){\ntry{\nfunction largest(srcset){\n  if(!srcset) return null;\n  var best=null,bestW=-1;\n  srcset.split(',').forEach(function(part){\n    var p=part.trim().split(/\\s+/);\n    if(!p[0]) return;\n    var w=0;\n    if(p[1]){\n      if(/w$/.test(p[1])) w=parseInt(p[1],10)||0;\n      else if(/x$/.test(p[1])) w=(parseFloat(p[1])||1)*1000;\n    }\n    if(w>=bestW){bestW=w;best=p[0];}\n  });\n  return best;\n}\nfunction hqImages(){\n  document.querySelectorAll('img').forEach(function(img){\n    try{\n      img.loading='eager';\n      var cand=largest(img.getAttribute('srcset'))\n        ||largest(img.getAttribute('data-srcset'))\n        ||img.getAttribute('data-original')\n        ||img.getAttribute('data-src')\n        ||img.getAttribute('data-lazy-src');\n      var pic=img.closest?img.closest('picture'):null;\n      if(pic){\n        pic.querySelectorAll('source').forEach(function(s){\n          var c=largest(s.getAttribute('srcset'));\n          if(c) cand=c;\n        });\n      }\n      if(cand&&img.src!==cand&&cand.indexOf('data:')!==0) img.src=cand;\n      img.removeAttribute('srcset');\n    }catch(e){}\n  });\n}\nfunction hqVideo(){\n  document.querySelectorAll('video').forEach(function(v){\n    try{v.preload='auto';}catch(e){}\n  });\n  document.querySelectorAll('audio').forEach(function(a){\n    try{a.preload='auto';}catch(e){}\n  });\n  try{\n    var players=[];\n    var mp=document.getElementById('movie_player');\n    if(mp) players.push(mp);\n    document.querySelectorAll('.html5-video-player').forEach(function(p){players.push(p);});\n    players.forEach(function(p){\n      try{\n        if(p.setPlaybackQualityRange) p.setPlaybackQualityRange('highres','highres');\n        if(p.setPlaybackQuality) p.setPlaybackQuality('highres');\n      }catch(e){\n        try{ if(p.setPlaybackQuality) p.setPlaybackQuality('hd1080'); }catch(e2){}\n      }\n    });\n  }catch(e){}\n  try{\n    if(window.hls&&window.hls.levels&&window.hls.levels.length){\n      window.hls.currentLevel=window.hls.levels.length-1;\n    }\n  }catch(e){}\n  try{\n    if(window.videojs){\n      document.querySelectorAll('.video-js').forEach(function(el){\n        try{\n          var pl=window.videojs(el.id);\n          var ql=pl.qualityLevels&&pl.qualityLevels();\n          if(ql){ for(var i=0;i<ql.length;i++) ql[i].enabled=(i===ql.length-1); }\n        }catch(e){}\n      });\n    }\n  }catch(e){}\n  try{\n    if(window.jwplayer){\n      var jw=window.jwplayer();\n      if(jw&&jw.getQualityLevels){\n        var lv=jw.getQualityLevels();\n        if(lv&&lv.length) jw.setCurrentQuality(lv.length-1);\n      }\n    }\n  }catch(e){}\n}\nfunction tick(){ hqImages(); hqVideo(); }\ntick();\nif(!window.__softHQTimer){\n  var n=0;\n  window.__softHQTimer=setInterval(function(){\n    n++; tick();\n    if(n>=10){ clearInterval(window.__softHQTimer); window.__softHQTimer=null; }\n  },3000);\n}\n}catch(e){}\n})()";
-
     private void injectAdvanced(WebView w, String url) {
         String host = hostOf(url);
         boolean down = shieldsDown(host);
@@ -1672,9 +1666,6 @@ public class MainActivity extends Activity {
                 + "if(!document.getElementById('__softcopy'))"
                 + "(document.head||document.documentElement).appendChild(st);}catch(e){}})()", null);
             w.evaluateJavascript(AutofillJs.SCRIPT, null);
-            injectBestQuality(w);
-            w.postDelayed(() -> injectBestQuality(w), 2500);
-            w.postDelayed(() -> injectBestQuality(w), 6000);
         }
         @Override public void onReceivedSslError(WebView w, SslErrorHandler h, SslError e) {
             if ("block".equals(certMode)) { h.cancel(); toast("🔒 Certificate blocked"); return; }
@@ -2221,7 +2212,7 @@ public class MainActivity extends Activity {
             final int act = topAction[i];
             TextView t = new TextView(this);
             t.setText(topBtns[i][0]); t.setTextSize(20);
-            t.setTextColor(i == 3 ? (dark ? 0xFFE3C27A : 0xFF96690F) : fg());
+            t.setTextColor(i == 3 ? (dark ? 0xFFE3C27A : 0xFFB98A3E) : fg());
             t.setGravity(Gravity.CENTER); t.setContentDescription(topBtns[i][1]);
             t.setOnClickListener(v -> { dlg.dismiss(); menuAction(act); });
             top.addView(t, new LinearLayout.LayoutParams(0, dp(44), 1));
@@ -2837,35 +2828,31 @@ public class MainActivity extends Activity {
     // that live inside a category.
     private static final String[][] SETTINGS_CATS = {
         {"🏠","Basics","Search engine, homepage, default browser",
-         "search engine homepage default browser start page"},
+         "search engine homepage default browser start page language translate bangla english restore tabs startup confirm exit"},
         {"🎨","Appearance","Theme, dark mode, text size, toolbar",
          "theme dark light system web dark text size zoom toolbar bottom keep screen on portrait"},
-        {"🗂","Tabs & startup","Restore tabs, startup, exit",
-         "restore tabs startup homepage on startup confirm exit close"},
         {"⬇","Downloads","Downloads list, save location",
          "download ask where save rename folder"},
-        {"🌍","Languages & translate","Translate pages to your language",
-         "language translate bangla english app language"},
         {"👤","Autofill & profiles","Profiles, logins, photo/signature, image tools, backup",
          "profile autofill login password photo signature image resize backup restore export import history"},
         {"🛡","Shields / Privacy & security","Ad-block, trackers, cookies, clear data",
          "ad-block tracker cookies clear browsing data https upgrade safe browsing cosmetic strict pop-up custom rules whitelist filter list blocked"},
         {"🌐","Site settings","JavaScript, images, pop-ups, permissions",
          "javascript images autoplay location camera microphone notifications user-agent desktop permissions"},
-        {"⚡","Advanced","Cache, WebRTC, fingerprint, per-site",
-         "prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
+        {"⚡","Advanced","Data saver, cache, WebRTC, fingerprint, per-site",
+         "data saver prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
         {"ℹ","About","Version, updates, help",
          "about version update check crash log help developer github"}
     };
     // Group header shown before the category at that index (null = same group)
     private static final String[] SETTINGS_GROUPS = {
-        "Browser", null, null, null, null,
+        "Browser", null, null,
         "You & autofill",
         "Privacy & security", null, null,
         "About"
     };
 
-    private static final int[] SETTINGS_IDS = {1, 4, 5, 6, 7, 0, 2, 3, 9, 8};
+    private static final int[] SETTINGS_IDS = {1, 4, 6, 0, 2, 3, 9, 8};
     private String catTitle(int sec) {
         for (int i = 0; i < SETTINGS_IDS.length; i++)
             if (SETTINGS_IDS[i] == sec) return SETTINGS_CATS[i][0] + " " + t(SETTINGS_CATS[i][1]);
@@ -2883,15 +2870,13 @@ public class MainActivity extends Activity {
         String[] summaries = {
             searchEngine + " • " + (homepage.isEmpty() ? "Soft Browser home" : homepage),
             themeLabel() + (webDark ? " • Web dark on" : " • Web dark off"),
-            (restoreTabs ? "Restore tabs on" : "Restore tabs off"),
             downloadAsk ? "Ask where to save" : "Downloads folder",
-            "Translate to: " + translateLang,
             store.active() == null ? "Auto profile (form fill করলেই তৈরি হবে)"
                 : "Active: " + store.active().name,
             (adBlock ? "Ad-block on" : "Ad-block off") + " • Cookies: " + cookieMode,
             "JS " + (jsOn ? "on" : "off") + " • Images " + (imagesOn ? "on" : "off")
                 + (desktop ? " • Desktop" : " • Mobile"),
-            "Quality: best always" + " • Blocked " + blockedTotal,
+            (dataSaver ? "Data saver on" : "Data saver off") + " • Blocked " + blockedTotal,
             "Soft Browser " + currentVersionName()
         };
         // Search box: finds categories by name and by the deep
@@ -2907,8 +2892,8 @@ public class MainActivity extends Activity {
         final java.util.List<View> groupHeads = new java.util.ArrayList<>();
         final java.util.List<Integer> groupOf = new java.util.ArrayList<>();
         int curGroup = -1;
-        int[] catColors = {0xFF0284C7, 0xFFDB2777, 0xFF0891B2, 0xFF059669,
-            0xFF4F46E5, 0xFF7C3AED, 0xFF16A34A, 0xFF2563EB, 0xFFD97706, 0xFF475569};
+        int[] catColors = {0xFF0284C7, 0xFFDB2777, 0xFF059669,
+            0xFF7C3AED, 0xFF16A34A, 0xFF2563EB, 0xFFD97706, 0xFF475569};
         for (int i = 0; i < SETTINGS_CATS.length; i++) {
             final int sec = i;
             if (SETTINGS_GROUPS[i] != null) {
@@ -2984,18 +2969,18 @@ public class MainActivity extends Activity {
         choiceRow(lay, "Profiles", store.active() == null ? "Auto (form fill করলেই তৈরি হবে)"
             : "Active: " + store.active().name + " — switch/rename/edit/delete",
             () -> showProfileSelector(false));
+        choiceRow(lay, "Saved logins", "Username/password per site (this device only)",
+            this::showSavedLogins);
+        lay.addView(secHead("Photo & signature"));
         choiceRow(lay, "Photo & signature", store.active() == null ? "প্রোফাইল তৈরি হলে এখানে ছবি/স্বাক্ষর বসবে"
             : variantSummary(store.active())
                + " — exact সাইজ অটো ফিল, রিসাইজ হয় না",
             () -> { if (store.active() != null) showImageVariants();
                     else toast("আগে ফর্ম ফিলাপে প্রোফাইল তৈরি হবে, বা Profiles থেকে বানাও"); });
-        lay.addView(secHead("Photo & signature"));
         switchRow(lay, "Auto-resize photo/signature",
             "ON = exact না থাকলে অটো রিসাইজ করে সেভ হবে (default) • OFF = exact সাইজের ফাইলই লাগবে",
             autoResizeImg, v -> {
             autoResizeImg = v; prefs.edit().putBoolean("autoresizeimg", v).apply(); });
-        choiceRow(lay, "Saved logins", "Username/password per site (this device only)",
-            this::showSavedLogins);
         lay.addView(secHead("Backup / restore"));
         choiceRow(lay, "Export profile (backup)", "Save profiles to a file on device",
             this::exportProfile);
@@ -3004,6 +2989,7 @@ public class MainActivity extends Activity {
 
 break; }
             case 1: {
+        lay.addView(secHead("General"));
         choiceRow(lay, "Search engine", searchEngine, () ->
             pick("Search engine", new String[]{"Google","Bing","DuckDuckGo"},
                 "bing".equals(searchEngine) ? 1 : "duck".equals(searchEngine) ? 2 : 0, j -> {
@@ -3033,6 +3019,33 @@ break; }
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
             } catch (Exception e) { toast("Open Android Settings > Apps > Default apps"); }
         });
+        lay.addView(secHead("Language"));
+        choiceRow(lay, "App language", bn() ? "বাংলা" : "English", () ->
+            pick("App language", new String[]{"বাংলা","English"}, bn() ? 0 : 1, j -> {
+                    appLang = j == 0 ? "bn" : "en";
+                    prefs.edit().putString("applang", appLang)
+                        .putString("help_lang", appLang).apply();
+                    dlg.dismiss(); saveTabsState(true); recreate();
+                }));
+        choiceRow(lay, "Translate pages to", translateLang, () ->
+            pick("Translate to", new String[]{"বাংলা (bn)","English (en)","हिन्दी (hi)","العربية (ar)","اردو (ur)"},
+                java.util.Arrays.asList("bn","en","hi","ar","ur").indexOf(translateLang), j -> {
+                    translateLang = new String[]{"bn","en","hi","ar","ur"}[j];
+                    prefs.edit().putString("translatelang", translateLang).apply();
+                    dlg.dismiss(); showSettingsSection(sec);
+                }));
+
+        lay.addView(secHead("Tabs & startup"));
+        switchRow(lay, "Restore tabs", "Reopen tabs on restart", restoreTabs, v -> {
+            restoreTabs = v; prefs.edit().putBoolean("restore", v).apply();
+            if (!v) prefs.edit().remove("tabs").apply(); });
+        switchRow(lay, "Homepage on startup", "Open homepage instead of restored tabs",
+            startupHomepage, v -> {
+            startupHomepage = v; prefs.edit().putBoolean("startuphomepage", v).apply(); });
+        lay.addView(secHead("Exit"));
+        switchRow(lay, "Confirm on exit", "Ask before closing", exitConfirm, v -> {
+            exitConfirm = v; prefs.edit().putBoolean("exitconfirm", v).apply(); });
+
 
                         break; }
             case 2: {
@@ -3166,6 +3179,9 @@ break; }
                         break; }
             case 9: {
         lay.addView(secHead("Performance"));
+        switchRow(lay, "Data saver", "Mobile data-তে images বন্ধ (WiFi-তে চলবে)", dataSaver, v -> {
+            dataSaver = v; prefs.edit().putBoolean("datasaver", v).apply();
+            applyToTabs(w -> applyPerSite(w, w.getUrl())); web().reload(); });
         switchRow(lay, "Prefetch links", "Page-এর same-site link আগেই load করে রাখো", prefetchOn, v -> {
             prefetchOn = v; prefs.edit().putBoolean("prefetch", v).apply(); web().reload(); });
         choiceRow(lay, "Cache mode", cacheModePref, () ->
@@ -3180,10 +3196,10 @@ break; }
                             : j == 3 ? WebSettings.LOAD_CACHE_ONLY : WebSettings.LOAD_DEFAULT); });
                     dlg.dismiss(); showSettingsSection(sec);
                 }));
+        lay.addView(secHead("Privacy"));
         switchRow(lay, "Clear data on exit", "App বন্ধ করলে cache/cookies/history মুছে যাবে",
             clearOnExit, v -> {
             clearOnExit = v; prefs.edit().putBoolean("clearonexit", v).apply(); });
-        lay.addView(secHead("Privacy"));
         choiceRow(lay, "Fingerprint protection",
             new String[]{"Off","Basic (generic UA)","Strict (UA + navigator/canvas)"}[fingerprintLevel],
             () -> pick("Fingerprint protection",
@@ -3264,19 +3280,6 @@ break; }
         switchRow(lay, "Lock portrait", "Keep portrait orientation", orientLock, v -> {
             orientLock = v; prefs.edit().putBoolean("orientlock", v).apply(); applyWindowPrefs(); });
 break; }
-            case 5: {
-        lay.addView(secHead("Startup"));
-        switchRow(lay, "Restore tabs", "Reopen tabs on restart", restoreTabs, v -> {
-            restoreTabs = v; prefs.edit().putBoolean("restore", v).apply();
-            if (!v) prefs.edit().remove("tabs").apply(); });
-        switchRow(lay, "Homepage on startup", "Open homepage instead of restored tabs",
-            startupHomepage, v -> {
-            startupHomepage = v; prefs.edit().putBoolean("startuphomepage", v).apply(); });
-        lay.addView(secHead("Exit"));
-        switchRow(lay, "Confirm on exit", "Ask before closing", exitConfirm, v -> {
-            exitConfirm = v; prefs.edit().putBoolean("exitconfirm", v).apply(); });
-
-                        break; }
             case 6: {
         lay.addView(secHead("Saving"));
         switchRow(lay, "Ask where to save", "Choose the file location for each download",
@@ -3289,23 +3292,6 @@ break; }
             catch (Exception e) { toast("Folder open failed"); }
         });
 break; }
-            case 7: {
-        choiceRow(lay, "App language", bn() ? "বাংলা" : "English", () ->
-            pick("App language", new String[]{"বাংলা","English"}, bn() ? 0 : 1, j -> {
-                    appLang = j == 0 ? "bn" : "en";
-                    prefs.edit().putString("applang", appLang)
-                        .putString("help_lang", appLang).apply();
-                    dlg.dismiss(); saveTabsState(true); recreate();
-                }));
-        choiceRow(lay, "Translate pages to", translateLang, () ->
-            pick("Translate to", new String[]{"বাংলা (bn)","English (en)","हिन्दी (hi)","العربية (ar)","اردو (ur)"},
-                java.util.Arrays.asList("bn","en","hi","ar","ur").indexOf(translateLang), j -> {
-                    translateLang = new String[]{"bn","en","hi","ar","ur"}[j];
-                    prefs.edit().putString("translatelang", translateLang).apply();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
-
-                        break; }
             case 8: {
         String wv = "";
         try { if (Build.VERSION.SDK_INT >= 26 && WebView.getCurrentWebViewPackage() != null)
@@ -3313,46 +3299,20 @@ break; }
         choiceRow(lay, "Soft Browser " + currentVersionName(), "WebView browser" + wv, null);
         lay.addView(secHead("Developer"));
         choiceRow(lay, "👨‍💻 Developer", "Razibul Islam", null);
-        choiceRow(lay, "📱 App", "Soft Browser v" + currentVersionName(), null);
         choiceRow(lay, "🐙 GitHub", "github.com/softstudiobd/SoftBrowser", () -> loadUrl("https://github.com/softstudiobd/SoftBrowser"));
-        lay.addView(secHead("Update settings"));
+        lay.addView(secHead("Updates"));
         if (!BuildConfig.SELF_UPDATE) {
             choiceRow(lay, "Updates",
                 "F-Droid থেকে আপডেট আসবে / Updates are delivered by F-Droid", null);
         } else {
         choiceRow(lay, "Check for updates",
-            "GitHub Releases থেকে নতুন ভার্সন চেক করো (এখন v" + currentVersionName() + ")",
+            "New version থাকলে জানাবে / Checks GitHub for a new version",
             () -> checkForUpdates(true));
         switchRow(lay, "Auto-check update",
-            "App খুললে নিজে থেকে আপডেট চেক + notification",
-            prefs.getBoolean("update_auto", true), v ->
-            prefs.edit().putBoolean("update_auto", v).apply());
-        choiceRow(lay, "GitHub repo",
-            prefs.getString("update_repo", DEFAULT_UPDATE_REPO), () -> {
-            EditText e = new EditText(this);
-            e.setText(prefs.getString("update_repo", DEFAULT_UPDATE_REPO));
-            e.setHint(t("owner/repo"));
-            new AlertDialog.Builder(this).setTitle(t("GitHub repo (owner/repo)")).setView(e)
-                .setPositiveButton(t("Save"), (d2, j) -> {
-                    String repo = e.getText().toString().trim()
-                        .replace("https://github.com/", "").replaceAll("/+$", "");
-                    if (repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) {
-                        prefs.edit().putString("update_repo", repo)
-                            .remove("update_last_check").remove("update_notified").apply();
-                        toast("Repo saved: " + repo);
-                    } else toast("Format: owner/repo");
-                    dlg.dismiss(); showSettingsSection(sec);
-                }).setNegativeButton(t("Cancel"), null).show();
-        });
-        choiceRow(lay, "Check interval",
-            updateIntervalLabel(prefs.getInt("update_interval_h", 24)), () ->
-            pick("Check interval", new String[]{"Every 6 hours","Every 12 hours","Daily","Weekly"},
-                java.util.Arrays.asList(6,12,24,168)
-                    .indexOf(prefs.getInt("update_interval_h", 24)), j -> {
-                    prefs.edit().putInt("update_interval_h",
-                        new int[]{6,12,24,168}[j]).apply();
-                    dlg.dismiss(); showSettingsSection(sec);
-                }));
+            "Net এলেই নিজে check করবে / Checks automatically when online",
+            prefs.getBoolean("update_auto", true), v -> {
+            prefs.edit().putBoolean("update_auto", v).apply();
+            if (v) checkForUpdates(false); });
         }
         choiceRow(lay, "🧾 Crash log", "Last crash log dekho / copy / share", () -> showCrashLog(false));
         lay.addView(secHead("Help"));
@@ -4123,7 +4083,7 @@ break; }
              "• মেনু → Shields: এই সাইটে কয়টা বিজ্ঞাপন/ট্র্যাকার ব্লক হয়েছে দেখা যাবে; কোনো সাইটে সমস্যা হলে Shields down করে সেই সাইটের জন্য বন্ধ রাখা যায় (whitelist)।\n"
              + "• Settings → Shields / Privacy: Ad-block, Tracker blocking, HTTPS upgrade (http কে https বানায়), Cookie banner hide, Pop-up blocker, Strict mode।\n"
              + "• Custom block rules: নিজে ডোমেইন/কীওয়ার্ড যোগ করে ব্লক করা যায়। Filter list URL দিলে বাইরের ব্লকলিস্ট আপডেট হয়।\n"
-             + "• Advanced সেকশনে: Custom user-agent, Per-site settings (সাইট অনুযায়ী JS/ছবি/Desktop/Dark মনে থাকে), Cache mode, WebRTC protection, Fingerprint protection ইত্যাদি।"},
+             + "• Advanced সেকশনে: Custom user-agent, Per-site settings (সাইট অনুযায়ী JS/ছবি/Desktop/Dark মনে থাকে), Data saver, Cache mode, WebRTC protection, Fingerprint protection ইত্যাদি।"},
             {"⚙ সেটিংসের ক্যাটাগরি",
              "• Autofill & profiles — প্রোফাইল, ছবি/স্বাক্ষর, সেভ করা লগইন, ব্যাকআপ/রিস্টোর (সবার আগে, সবচেয়ে দরকারি)।\n"
              + "• Basics — Search engine, Homepage, Default browser করা।\n"
@@ -4192,7 +4152,7 @@ break; }
              "• Menu → Shields shows how many ads/trackers were blocked on this site; lower Shields for a site that breaks (whitelist).\n"
              + "• Settings → Shields / Privacy: Ad-block, Tracker blocking, HTTPS upgrade, Cookie banner hide, Pop-up blocker, Strict mode.\n"
              + "• Custom block rules let you block your own domains/keywords. A filter-list URL updates external blocklists.\n"
-             + "• Advanced: custom user-agent, per-site settings (JS/images/Desktop/Dark remembered per site), cache mode, WebRTC and fingerprint protection."},
+             + "• Advanced: custom user-agent, per-site settings (JS/images/Desktop/Dark remembered per site), data saver, cache mode, WebRTC and fingerprint protection."},
             {"⚙ Settings categories",
              "• Autofill & profiles — profiles, photo/signature, saved logins, backup/restore (first, most needed).\n"
              + "• Basics — search engine, homepage, set as default browser.\n"
@@ -4604,6 +4564,25 @@ break; }
         }
         return 0;
     }
+    private boolean netCheckRegistered = false;
+    private String updateDialogShownTag = "";
+    private void registerNetUpdateCheck() {
+        if (netCheckRegistered || !BuildConfig.SELF_UPDATE) return;
+        netCheckRegistered = true;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) {
+                    if (!prefs.getBoolean("update_auto", true)) return;
+                    // small delay so the connection settles; background
+                    // thread inside, never blocks or lags the UI
+                    root.postDelayed(() -> checkForUpdates(false), 2500);
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
     private void checkForUpdates(boolean manual) {
         if (!BuildConfig.SELF_UPDATE) {
             if (manual) toast("আপডেট F-Droid থেকে আসবে / Updates come from F-Droid");
@@ -4611,11 +4590,10 @@ break; }
         }
         if (!manual) {
             long last = prefs.getLong("update_last_check", 0);
-            long interval = prefs.getInt("update_interval_h", 24) * 3600_000L;
-            if (System.currentTimeMillis() - last < interval) return;
+            if (System.currentTimeMillis() - last < 30 * 60_000L) return;
         }
         if (manual) toast("আপডেট চেক হচ্ছে…");
-        String repo = prefs.getString("update_repo", DEFAULT_UPDATE_REPO);
+        String repo = DEFAULT_UPDATE_REPO;
         new Thread(() -> {
             try {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection)
@@ -4662,10 +4640,17 @@ break; }
                         fName = apkName, fHtml = htmlUrl;
                     runOnUiThread(() -> {
                         notifyUpdate(fTag);
-                        showUpdateDialog(fTag, fNotes, fUrl, fName, fHtml);
+                        if (!fTag.equals(updateDialogShownTag)) {
+                            updateDialogShownTag = fTag;
+                            showUpdateDialog(fTag, fNotes, fUrl, fName, fHtml);
+                        }
                     });
-                } else if (manual) {
-                    runOnUiThread(() -> toast("আপডেট নেই, সর্বশেষ ভার্সন চলছে"));
+                } else {
+                    // previous/same version: never offer it again
+                    prefs.edit().remove("update_pending")
+                        .remove("update_notified").apply();
+                    if (manual) runOnUiThread(() ->
+                        toast("আপডেট নেই, সর্বশেষ ভার্সন চলছে"));
                 }
             } catch (Exception e) {
                 if (manual) runOnUiThread(() ->
@@ -4677,7 +4662,11 @@ break; }
         try {
             JSONObject pend = new JSONObject(prefs.getString("update_pending", "{}"));
             String tag = pend.optString("tag", "");
-            if (tag.isEmpty()) { checkForUpdates(true); return; }
+            if (tag.isEmpty()
+                    || compareVersions(tag, currentVersionName()) <= 0) {
+                prefs.edit().remove("update_pending").apply();
+                checkForUpdates(true); return;
+            }
             showUpdateDialog(tag, pend.optString("notes", ""),
                 pend.optString("apkUrl", ""), pend.optString("apkName", ""),
                 pend.optString("htmlUrl", ""));

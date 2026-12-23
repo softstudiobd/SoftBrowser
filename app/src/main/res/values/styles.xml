@@ -9,8 +9,8 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:textColorPrimary">#2B3442</item>
         <item name="android:textColorSecondary">#5D6675</item>
-        <item name="android:textColorHint">#66707F</item>
-        <item name="android:colorAccent">#3E6DB0</item>
+        <item name="android:textColorHint">#7C8494</item>
+        <item name="android:colorAccent">#5B84C4</item>
         <item name="android:alertDialogTheme">@style/AppDialogLight</item>
         <item name="android:windowFullscreen">false</item>
     </style>
@@ -23,8 +23,8 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:textColorPrimary">#2B3442</item>
         <item name="android:textColorSecondary">#5D6675</item>
-        <item name="android:textColorHint">#66707F</item>
-        <item name="android:colorAccent">#3E6DB0</item>
+        <item name="android:textColorHint">#7C8494</item>
+        <item name="android:colorAccent">#5B84C4</item>
         <item name="android:alertDialogTheme">@style/AppDialogLight</item>
         <item name="android:windowFullscreen">false</item>
     </style>
@@ -46,8 +46,8 @@
         <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:textColorPrimary">#2B3442</item>
         <item name="android:textColorSecondary">#5D6675</item>
-        <item name="android:textColorHint">#66707F</item>
-        <item name="android:colorAccent">#3E6DB0</item>
+        <item name="android:textColorHint">#7C8494</item>
+        <item name="android:colorAccent">#5B84C4</item>
     </style>
     <style name="AppDialogDark" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">#1D2431</item>
