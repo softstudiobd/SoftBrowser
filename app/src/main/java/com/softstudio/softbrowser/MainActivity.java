@@ -2678,21 +2678,90 @@ public class MainActivity extends Activity {
                     }).show())
             .show();
     }
+    // Chrome-style history: grouped by time (last hour, today,
+    // yesterday, last 7 days, older), newest first. Tap opens,
+    // long-press deletes that one entry, Clear all deletes all.
     private void showHistory() {
         List<String[]> l = getList("history");
         if (l.isEmpty()) { toast("History empty"); return; }
-        String[] names = new String[l.size()];
-        for (int j = 0; j < l.size(); j++) {
-            String host = hostOf(l.get(j)[1]);
-            names[j] = (l.get(j)[0] == null || l.get(j)[0].isEmpty()
-                ? l.get(j)[1] : l.get(j)[0]) + "\n" + (host.isEmpty() ? l.get(j)[1] : host);
-        }
-        new AlertDialog.Builder(this).setTitle(t("🕘 History (") + l.size() + ")")
-            .setItems(names, (d, j) -> loadUrl(l.get(j)[1]))
+        ScrollView sv = new ScrollView(this);
+        LinearLayout lay = new LinearLayout(this);
+        lay.setOrientation(LinearLayout.VERTICAL); lay.setBackgroundColor(barBg());
+        sv.addView(lay);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+            .setTitle(t("🕘 History (") + l.size() + ")").setView(sv)
             .setNeutralButton(t("Clear all"), (d, j) -> {
                 prefs.edit().remove("history").apply(); toast("Cleared");
             })
-            .setNegativeButton(t("Cancel"), null).show();
+            .setNegativeButton(t("Cancel"), null).create();
+        long now = System.currentTimeMillis();
+        long hour = 3600_000L, day = 24 * hour;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        cal.set(java.util.Calendar.MINUTE, 0);
+        cal.set(java.util.Calendar.SECOND, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        long today0 = cal.getTimeInMillis();
+        String[] groups = {"Last hour", "Today", "Yesterday", "Last 7 days", "Older"};
+        java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("hh:mm a", Locale.US);
+        java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("dd MMM, hh:mm a", Locale.US);
+        String lastGroup = "";
+        for (String[] h : l) {
+            long ts = 0;
+            try { ts = Long.parseLong(h[3]); } catch (Exception ignored) {}
+            String g = ts >= now - hour ? groups[0]
+                : ts >= today0 ? groups[1]
+                : ts >= today0 - day ? groups[2]
+                : ts >= today0 - 7 * day ? groups[3] : groups[4];
+            if (!g.equals(lastGroup)) {
+                lastGroup = g;
+                TextView head = secHead(g);
+                lay.addView(head);
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(9), dp(12), dp(9));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setClickable(false); texts.setFocusable(false);
+            TextView title = rowText(h[0] == null || h[0].isEmpty() ? h[1] : h[0], 13, fg());
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            String host = hostOf(h[1]);
+            String when = ts > 0 ? (ts >= today0 - day ? tf.format(new java.util.Date(ts))
+                : df.format(new java.util.Date(ts))) : "";
+            TextView sub = rowText((host.isEmpty() ? h[1] : host)
+                + (when.isEmpty() ? "" : "  •  " + when), 11, muted());
+            sub.setSingleLine(true);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(title); texts.addView(sub);
+            row.addView(iconChipFor("history"));
+            row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView del = rowText("✕", 15, muted());
+            del.setPadding(dp(10), dp(6), dp(4), dp(6));
+            row.addView(del);
+            final String[] entry = h;
+            makeRowTappable(row, () -> { dlg.dismiss(); loadUrl(entry[1]); });
+            del.setClickable(true);
+            del.setOnClickListener(v -> {
+                List<String[]> cur = getList("history");
+                cur.removeIf(x -> x[1].equals(entry[1]));
+                putList("history", cur);
+                lay.removeView(row);
+                toast("Deleted");
+            });
+            row.setOnLongClickListener(v -> {
+                List<String[]> cur = getList("history");
+                cur.removeIf(x -> x[1].equals(entry[1]));
+                putList("history", cur);
+                lay.removeView(row);
+                toast("Deleted");
+                return true;
+            });
+            lay.addView(row);
+        }
+        dlg.show();
     }
     private void addHistory(String title, String url) {
         if (url == null || url.contains("softbrowser.home")) return;
