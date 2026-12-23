@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         Collections.synchronizedMap(new WeakHashMap<>());
     private String themeMode = "system", cookieMode = "allow", locationMode = "ask";
     private String cameraMicMode = "ask", notifMode = "ask", translateLang = "bn";
-    private String appLang = "bn"; // full app UI language: bn | en
+    private String appLang = "en"; // full app UI language: bn | en (default English)
     private PermissionRequest pendingPerm;
     private String pendingDlUrl = "", pendingDlName = "", pendingDlMime = "";
     private static final String[] TRACKER_HOSTS = {"google-analytics.com","googletagmanager.com",
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41, REQ_PHOTO = 42, REQ_SIG = 43, REQ_EXPORT = 44, REQ_IMPORT = 45, REQ_DL_SAVE = 46, REQ_PERM = 47, REQ_VARIANT = 48, REQ_IMG_TOOL = 49;
     // Offline Image Tools state
     private String toolSrcPath = "", toolFormat = "jpg", toolUnit = "KB";
-    private int toolW = 300, toolH = 300, toolQuality = 90;
+    private int toolW = 300, toolH = 300, toolQuality = 100;
     private double toolMax = 0; // in toolUnit, 0 = no limit
     private String pendingImportJson = "";
     private ProfileStore.Profile editingProfile;
@@ -129,8 +129,8 @@ public class MainActivity extends Activity {
     private int bg() { return dark ? 0xFF151A24 : 0xFFF5F6F8; }
     private int barBg() { return dark ? 0xFF1D2431 : 0xFFFCFCFD; }
     private int fg() { return dark ? 0xFFE6EAF1 : 0xFF2B3442; }
-    private int muted() { return dark ? 0xFFA3AEC0 : 0xFF6E7787; }
-    private int accent() { return dark ? 0xFF93B8E8 : 0xFF5B84C4; }
+    private int muted() { return dark ? 0xFFA3AEC0 : 0xFF5D6675; }
+    private int accent() { return dark ? 0xFF93B8E8 : 0xFF3E6DB0; }
     private int cardBg() { return dark ? 0xFF1D2431 : 0xFFFFFFFF; }
     private int softLine() { return dark ? 0xFF2C3547 : 0xFFE2E6ED; }
     /** Blend a saturated color toward the background -> soft pastel. */
@@ -150,7 +150,11 @@ public class MainActivity extends Activity {
             int b = (int) ((color & 0xFF) * 0.55 + 0xF1 * 0.45);
             return 0xFF000000 | (r << 16) | (g << 8) | b;
         }
-        return color;
+        // Light: darken toward slate so glyphs stay readable on pastel.
+        int r = (int) (((color >> 16) & 0xFF) * 0.55 + 0x1F * 0.45);
+        int g = (int) (((color >> 8) & 0xFF) * 0x29 * 0 + ((color >> 8) & 0xFF) * 0.55 + 0x29 * 0.45);
+        int b = (int) ((color & 0xFF) * 0.55 + 0x37 * 0.45);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
     /** Any text long-press selectable/copyable. */
     private TextView selectable(TextView t) {
@@ -233,8 +237,8 @@ public class MainActivity extends Activity {
         cameraMicMode = prefs.getString("cameramicmode", "ask");
         notifMode = prefs.getString("notifmode", "ask");
         translateLang = prefs.getString("translatelang", "bn");
-        appLang = prefs.getString("applang", "bn");
-        if (!"en".equals(appLang)) appLang = "bn";
+        appLang = prefs.getString("applang", "en");
+        if (!"bn".equals(appLang)) appLang = "en";
         desktop = prefs.getBoolean("desktop", false);
         jsOn = prefs.getBoolean("js", true);
         imagesOn = prefs.getBoolean("images", true);
@@ -472,7 +476,7 @@ public class MainActivity extends Activity {
         toolbar.addView(pill, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         TextView fillBtn = btn("⚡", v -> autofill(true));
-        fillBtn.setTextColor(dark ? 0xFFE3C27A : 0xFFB98A3E);
+        fillBtn.setTextColor(dark ? 0xFFE3C27A : 0xFF96690F);
         fillBtn.setContentDescription(t("Autofill"));
         toolbar.addView(fillBtn);
         tabBtn = btn("▦", v -> showTabs());
@@ -541,9 +545,6 @@ public class MainActivity extends Activity {
         s.setMixedContentMode("never".equals(mixedContentMode) ? WebSettings.MIXED_CONTENT_NEVER_ALLOW
             : "always".equals(mixedContentMode) ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        if (dataSaver && isMetered()) {
-            s.setLoadsImagesAutomatically(false); s.setBlockNetworkImage(true);
-        }
         if (incognito) { s.setCacheMode(WebSettings.LOAD_NO_CACHE); s.setDomStorageEnabled(false); }
         applyUa(w);
         w.addJavascriptInterface(new Bridge(w, incognito), "SoftBridge");
@@ -1153,7 +1154,7 @@ public class MainActivity extends Activity {
             WebSettings st = w.getSettings();
             if (o == null) {
                 st.setJavaScriptEnabled(jsOn);
-                boolean img = imagesOn && !(dataSaver && isMetered());
+                boolean img = imagesOn; // best quality always: images never blocked for data saving
                 st.setLoadsImagesAutomatically(img); st.setBlockNetworkImage(!img);
                 return;
             }
@@ -1179,6 +1180,12 @@ public class MainActivity extends Activity {
             return o != null && o.has("dark") ? o.optBoolean("dark") : webDark;
         } catch (Exception e) { return webDark; }
     }
+    /** Best quality always: HD images + highest available video quality. */
+    private void injectBestQuality(WebView w) {
+        try { w.evaluateJavascript(BEST_QUALITY_JS, null); } catch (Throwable ignored) {}
+    }
+    private static final String BEST_QUALITY_JS = "(function(){\ntry{\nfunction largest(srcset){\n  if(!srcset) return null;\n  var best=null,bestW=-1;\n  srcset.split(',').forEach(function(part){\n    var p=part.trim().split(/\\s+/);\n    if(!p[0]) return;\n    var w=0;\n    if(p[1]){\n      if(/w$/.test(p[1])) w=parseInt(p[1],10)||0;\n      else if(/x$/.test(p[1])) w=(parseFloat(p[1])||1)*1000;\n    }\n    if(w>=bestW){bestW=w;best=p[0];}\n  });\n  return best;\n}\nfunction hqImages(){\n  document.querySelectorAll('img').forEach(function(img){\n    try{\n      img.loading='eager';\n      var cand=largest(img.getAttribute('srcset'))\n        ||largest(img.getAttribute('data-srcset'))\n        ||img.getAttribute('data-original')\n        ||img.getAttribute('data-src')\n        ||img.getAttribute('data-lazy-src');\n      var pic=img.closest?img.closest('picture'):null;\n      if(pic){\n        pic.querySelectorAll('source').forEach(function(s){\n          var c=largest(s.getAttribute('srcset'));\n          if(c) cand=c;\n        });\n      }\n      if(cand&&img.src!==cand&&cand.indexOf('data:')!==0) img.src=cand;\n      img.removeAttribute('srcset');\n    }catch(e){}\n  });\n}\nfunction hqVideo(){\n  document.querySelectorAll('video').forEach(function(v){\n    try{v.preload='auto';}catch(e){}\n  });\n  document.querySelectorAll('audio').forEach(function(a){\n    try{a.preload='auto';}catch(e){}\n  });\n  try{\n    var players=[];\n    var mp=document.getElementById('movie_player');\n    if(mp) players.push(mp);\n    document.querySelectorAll('.html5-video-player').forEach(function(p){players.push(p);});\n    players.forEach(function(p){\n      try{\n        if(p.setPlaybackQualityRange) p.setPlaybackQualityRange('highres','highres');\n        if(p.setPlaybackQuality) p.setPlaybackQuality('highres');\n      }catch(e){\n        try{ if(p.setPlaybackQuality) p.setPlaybackQuality('hd1080'); }catch(e2){}\n      }\n    });\n  }catch(e){}\n  try{\n    if(window.hls&&window.hls.levels&&window.hls.levels.length){\n      window.hls.currentLevel=window.hls.levels.length-1;\n    }\n  }catch(e){}\n  try{\n    if(window.videojs){\n      document.querySelectorAll('.video-js').forEach(function(el){\n        try{\n          var pl=window.videojs(el.id);\n          var ql=pl.qualityLevels&&pl.qualityLevels();\n          if(ql){ for(var i=0;i<ql.length;i++) ql[i].enabled=(i===ql.length-1); }\n        }catch(e){}\n      });\n    }\n  }catch(e){}\n  try{\n    if(window.jwplayer){\n      var jw=window.jwplayer();\n      if(jw&&jw.getQualityLevels){\n        var lv=jw.getQualityLevels();\n        if(lv&&lv.length) jw.setCurrentQuality(lv.length-1);\n      }\n    }\n  }catch(e){}\n}\nfunction tick(){ hqImages(); hqVideo(); }\ntick();\nif(!window.__softHQTimer){\n  var n=0;\n  window.__softHQTimer=setInterval(function(){\n    n++; tick();\n    if(n>=10){ clearInterval(window.__softHQTimer); window.__softHQTimer=null; }\n  },3000);\n}\n}catch(e){}\n})()";
+
     private void injectAdvanced(WebView w, String url) {
         String host = hostOf(url);
         boolean down = shieldsDown(host);
@@ -1665,6 +1672,9 @@ public class MainActivity extends Activity {
                 + "if(!document.getElementById('__softcopy'))"
                 + "(document.head||document.documentElement).appendChild(st);}catch(e){}})()", null);
             w.evaluateJavascript(AutofillJs.SCRIPT, null);
+            injectBestQuality(w);
+            w.postDelayed(() -> injectBestQuality(w), 2500);
+            w.postDelayed(() -> injectBestQuality(w), 6000);
         }
         @Override public void onReceivedSslError(WebView w, SslErrorHandler h, SslError e) {
             if ("block".equals(certMode)) { h.cancel(); toast("🔒 Certificate blocked"); return; }
@@ -2211,7 +2221,7 @@ public class MainActivity extends Activity {
             final int act = topAction[i];
             TextView t = new TextView(this);
             t.setText(topBtns[i][0]); t.setTextSize(20);
-            t.setTextColor(i == 3 ? (dark ? 0xFFE3C27A : 0xFFB98A3E) : fg());
+            t.setTextColor(i == 3 ? (dark ? 0xFFE3C27A : 0xFF96690F) : fg());
             t.setGravity(Gravity.CENTER); t.setContentDescription(topBtns[i][1]);
             t.setOnClickListener(v -> { dlg.dismiss(); menuAction(act); });
             top.addView(t, new LinearLayout.LayoutParams(0, dp(44), 1));
@@ -2842,8 +2852,8 @@ public class MainActivity extends Activity {
          "ad-block tracker cookies clear browsing data https upgrade safe browsing cosmetic strict pop-up custom rules whitelist filter list blocked"},
         {"🌐","Site settings","JavaScript, images, pop-ups, permissions",
          "javascript images autoplay location camera microphone notifications user-agent desktop permissions"},
-        {"⚡","Advanced","Data saver, cache, WebRTC, fingerprint, per-site",
-         "data saver prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
+        {"⚡","Advanced","Cache, WebRTC, fingerprint, per-site",
+         "prefetch cache clear on exit fingerprint webrtc referrer mixed content certificate per-site"},
         {"ℹ","About","Version, updates, help",
          "about version update check crash log help developer github"}
     };
@@ -2881,7 +2891,7 @@ public class MainActivity extends Activity {
             (adBlock ? "Ad-block on" : "Ad-block off") + " • Cookies: " + cookieMode,
             "JS " + (jsOn ? "on" : "off") + " • Images " + (imagesOn ? "on" : "off")
                 + (desktop ? " • Desktop" : " • Mobile"),
-            (dataSaver ? "Data saver on" : "Data saver off") + " • Blocked " + blockedTotal,
+            "Quality: best always" + " • Blocked " + blockedTotal,
             "Soft Browser " + currentVersionName()
         };
         // Search box: finds categories by name and by the deep
@@ -3156,9 +3166,6 @@ break; }
                         break; }
             case 9: {
         lay.addView(secHead("Performance"));
-        switchRow(lay, "Data saver", "Mobile data-তে images বন্ধ (WiFi-তে চলবে)", dataSaver, v -> {
-            dataSaver = v; prefs.edit().putBoolean("datasaver", v).apply();
-            applyToTabs(w -> applyPerSite(w, w.getUrl())); web().reload(); });
         switchRow(lay, "Prefetch links", "Page-এর same-site link আগেই load করে রাখো", prefetchOn, v -> {
             prefetchOn = v; prefs.edit().putBoolean("prefetch", v).apply(); web().reload(); });
         choiceRow(lay, "Cache mode", cacheModePref, () ->
@@ -4116,7 +4123,7 @@ break; }
              "• মেনু → Shields: এই সাইটে কয়টা বিজ্ঞাপন/ট্র্যাকার ব্লক হয়েছে দেখা যাবে; কোনো সাইটে সমস্যা হলে Shields down করে সেই সাইটের জন্য বন্ধ রাখা যায় (whitelist)।\n"
              + "• Settings → Shields / Privacy: Ad-block, Tracker blocking, HTTPS upgrade (http কে https বানায়), Cookie banner hide, Pop-up blocker, Strict mode।\n"
              + "• Custom block rules: নিজে ডোমেইন/কীওয়ার্ড যোগ করে ব্লক করা যায়। Filter list URL দিলে বাইরের ব্লকলিস্ট আপডেট হয়।\n"
-             + "• Advanced সেকশনে: Custom user-agent, Per-site settings (সাইট অনুযায়ী JS/ছবি/Desktop/Dark মনে থাকে), Data saver, Cache mode, WebRTC protection, Fingerprint protection ইত্যাদি।"},
+             + "• Advanced সেকশনে: Custom user-agent, Per-site settings (সাইট অনুযায়ী JS/ছবি/Desktop/Dark মনে থাকে), Cache mode, WebRTC protection, Fingerprint protection ইত্যাদি।"},
             {"⚙ সেটিংসের ক্যাটাগরি",
              "• Autofill & profiles — প্রোফাইল, ছবি/স্বাক্ষর, সেভ করা লগইন, ব্যাকআপ/রিস্টোর (সবার আগে, সবচেয়ে দরকারি)।\n"
              + "• Basics — Search engine, Homepage, Default browser করা।\n"
@@ -4185,7 +4192,7 @@ break; }
              "• Menu → Shields shows how many ads/trackers were blocked on this site; lower Shields for a site that breaks (whitelist).\n"
              + "• Settings → Shields / Privacy: Ad-block, Tracker blocking, HTTPS upgrade, Cookie banner hide, Pop-up blocker, Strict mode.\n"
              + "• Custom block rules let you block your own domains/keywords. A filter-list URL updates external blocklists.\n"
-             + "• Advanced: custom user-agent, per-site settings (JS/images/Desktop/Dark remembered per site), data saver, cache mode, WebRTC and fingerprint protection."},
+             + "• Advanced: custom user-agent, per-site settings (JS/images/Desktop/Dark remembered per site), cache mode, WebRTC and fingerprint protection."},
             {"⚙ Settings categories",
              "• Autofill & profiles — profiles, photo/signature, saved logins, backup/restore (first, most needed).\n"
              + "• Basics — search engine, homepage, set as default browser.\n"
