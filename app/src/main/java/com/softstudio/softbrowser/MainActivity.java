@@ -4548,7 +4548,7 @@ break; }
             String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (v != null && !v.isEmpty()) return v;
         } catch (Exception ignored) {}
-        return "2.5";
+        return "2.6";
     }
     private String updateIntervalLabel(int h) {
         return h == 6 ? "Every 6 hours" : h == 12 ? "Every 12 hours"

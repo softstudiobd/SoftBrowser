@@ -32,7 +32,7 @@ form once and your profile is created automatically; after that, forms
 on all websites fill automatically — including photo and signature
 uploads at the exact size each site asks for.
 
-- Package: `com.softstudio.softbrowser` · Version 2.5 (versionCode 32)
+- Package: `com.softstudio.softbrowser` · Version 2.6 (versionCode 33)
 - Android 7.0+ (minSdk 24), target SDK 35, plain Java
 - **No external dependencies**, no account, no trackers, no analytics,
   no proprietary libraries — rendering uses your phone's system WebView
@@ -42,7 +42,7 @@ uploads at the exact size each site asks for.
 
 - **GitHub Release (signed APK):**
   [latest release](https://github.com/softstudiobd/SoftBrowser/releases/latest)
-  — download `SoftBrowser-v2.5.apk` and install it. This build can
+  — download `SoftBrowser-v2.6.apk` and install it. This build can
   check GitHub for updates itself (Settings → Update settings).
 - **F-Droid:** submission is prepared (dedicated `fdroid` flavor +
   fastlane metadata) — see [docs/FDROID.md](docs/FDROID.md). F-Droid

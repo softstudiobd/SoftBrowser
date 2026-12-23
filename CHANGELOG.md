@@ -4,6 +4,10 @@ All notable changes to Soft Browser are documented here.
 Version names match the Git tags (`v2.3` = versionName `2.3`) and the
 `versionCode` in `app/build.gradle`.
 
+## [2.6] — 2026-12-23 (versionCode 33)
+
+- Same app as v2.5; released to verify auto-update detection.
+
 ## [2.5] — 2026-12-23 (versionCode 32)
 
 - Address-bar suggestions redesigned: at most **3 compact rows**,

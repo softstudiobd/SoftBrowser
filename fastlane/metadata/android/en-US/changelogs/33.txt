@@ -1,0 +1,1 @@
+Compact sliding suggestions, fewer security checks, settings cleaned (no duplicates, nothing deep), auto update check whenever network arrives.

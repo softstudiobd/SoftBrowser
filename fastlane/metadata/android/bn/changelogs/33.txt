@@ -1,0 +1,1 @@
+ছোট স্লাইডিং সাজেশন, security check কম, সেটিংস পরিষ্কার (duplicate নেই, গভীরে কিছু নেই), নেট এলেই auto update check।
