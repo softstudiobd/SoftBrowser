@@ -159,10 +159,36 @@ public class ProfileStore {
             if (f != null) {
                 Iterator<String> it = f.keys();
                 while (it.hasNext()) {
-                    String k = it.next(); JSONArray a = f.optJSONArray(k);
+                    String k = it.next();
                     List<String> l = new ArrayList<>();
-                    if (a != null) for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
-                    p.fields.put(k, l);
+                    JSONArray a = f.optJSONArray(k);
+                    if (a != null) {
+                        for (int i = 0; i < a.length(); i++) {
+                            String v = a.optString(i, "").trim();
+                            if (!v.isEmpty()) l.add(v);
+                        }
+                    } else {
+                        String v = f.optString(k, "").trim();
+                        if (!v.isEmpty()) l.add(v);
+                    }
+                    if (!l.isEmpty()) p.fields.put(k, l);
+                }
+            }
+            // Flat backup shape: field keys at the top level.
+            if (p.fields.isEmpty()) {
+                Iterator<String> it = o.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (k.equals("id") || k.equals("name") || k.equals("photo")
+                            || k.equals("signature") || k.equals("logins")
+                            || k.equals("history") || k.equals("fields")
+                            || k.endsWith("_b64") || k.equals("imageVariants")
+                            || k.equals("siteImageRules")) continue;
+                    String v = o.optString(k, "").trim();
+                    if (!v.isEmpty()) {
+                        List<String> l = new ArrayList<>(); l.add(v);
+                        p.fields.put(k, l);
+                    }
                 }
             }
             JSONArray lg = o.optJSONArray("logins");

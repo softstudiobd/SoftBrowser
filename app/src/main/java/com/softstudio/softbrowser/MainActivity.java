@@ -711,11 +711,30 @@ public class MainActivity extends Activity {
 
     private void autofill(boolean force) {
         try {
+            ProfileStore.Profile p = store.active();
+            int fieldCount = 0;
+            for (ProfileStore.Profile q : store.profiles)
+                if (q != null) fieldCount = Math.max(fieldCount, q.fields.size());
+            if (fieldCount == 0) {
+                toast("প্রোফাইলে কোনো তথ্য নেই — আগে restore/তৈরি করুন");
+                return;
+            }
             WebView w = web();
+            String url = w.getUrl();
+            if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+                toast("আগে ফর্মের পেজটা খুলুন, তারপর Autofill চাপুন");
+                return;
+            }
             w.evaluateJavascript(AutofillJs.SCRIPT, null);
             w.postDelayed(() -> { try { w.evaluateJavascript(
-                "window.__softAutofill && window.__softAutofill(" + force + ")", v ->
-                toast("Autofill done ⚡")); } catch (Throwable ignored) {} }, 250);
+                "window.__softAutofill ? window.__softAutofill(" + force + ") : -1", v -> {
+                    int n = -1;
+                    try { n = Integer.parseInt(String.valueOf(v).trim()); }
+                    catch (Exception ignored) {}
+                    if (n > 0) toast("Autofill ⚡ " + n + "টা ঘর পূরণ হয়েছে");
+                    else if (n == 0) toast("এই পেজে মিলে এমন ঘর পাওয়া যায়নি");
+                    else toast("Autofill চালু হয়নি — পেজ reload করে আবার চাপুন");
+                }); } catch (Throwable ignored) {} }, 250);
         } catch (Throwable ignored) {}
     }
 
@@ -1470,6 +1489,11 @@ public class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject();
                 ProfileStore.Profile p = store.active();
+                if (p == null || p.fields.isEmpty())
+                    for (ProfileStore.Profile q : store.profiles)
+                        if (q != null && !q.fields.isEmpty()
+                                && (p == null || q.fields.size() > p.fields.size()))
+                            p = q;
                 if (p != null) for (Map.Entry<String, List<String>> e : p.fields.entrySet())
                     o.put(e.getKey(), new JSONArray(e.getValue()));
                 return o.toString();
@@ -2380,9 +2404,16 @@ public class MainActivity extends Activity {
     }
     private void doImport(boolean replace) {
         try {
-            JSONObject root = new JSONObject(pendingImportJson);
-            JSONArray a = root.optJSONArray("profiles");
-            if (a == null) { toast("Invalid profile file"); return; }
+            JSONObject root;
+            JSONArray a;
+            String trimmed = pendingImportJson.trim();
+            if (trimmed.startsWith("[")) {
+                a = new JSONArray(trimmed); root = new JSONObject();
+            } else {
+                root = new JSONObject(trimmed);
+                a = root.optJSONArray("profiles");
+                if (a == null) { a = new JSONArray(); a.put(root); }
+            }
             List<ProfileStore.Profile> imported = new ArrayList<>();
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i); if (o == null) continue;
@@ -2428,12 +2459,19 @@ public class MainActivity extends Activity {
                 }
             }
             store.mergeDuplicates();
-            if (lastImported != null && store.profiles.contains(lastImported))
+            // The restored profile with the most fields becomes
+            // active, so Autofill uses it right away.
+            ProfileStore.Profile richest = null;
+            for (ProfileStore.Profile q : store.profiles)
+                if (q != null && (richest == null
+                        || q.fields.size() > richest.fields.size())) richest = q;
+            if (richest != null && !richest.fields.isEmpty())
+                store.activeId = richest.id;
+            else if (lastImported != null && store.profiles.contains(lastImported))
                 store.activeId = lastImported.id;
-            else if (!store.profiles.isEmpty())
-                store.activeId = store.profiles.get(store.profiles.size() - 1).id;
             store.save();
-            toast("Profile imported ✓ (" + imported.size() + ")");
+            int fc = richest == null ? 0 : richest.fields.size();
+            toast("Profile restore ✓ " + fc + "টা তথ্য");
             autofill(false);
         } catch (Exception e) { toast("Import failed"); }
     }
