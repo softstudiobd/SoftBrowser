@@ -725,9 +725,21 @@ public class MainActivity extends Activity {
                 toast("আগে ফর্মের পেজটা খুলুন, তারপর Autofill চাপুন");
                 return;
             }
+            // Profile goes straight into the call: no bridge
+            // round-trip that could return empty.
+            JSONObject profJson = new JSONObject();
+            ProfileStore.Profile richest = null;
+            for (ProfileStore.Profile q : store.profiles)
+                if (q != null && (richest == null
+                        || q.fields.size() > richest.fields.size())) richest = q;
+            if (richest != null)
+                for (java.util.Map.Entry<String, List<String>> e
+                        : richest.fields.entrySet())
+                    profJson.put(e.getKey(), new JSONArray(e.getValue()));
             w.evaluateJavascript(AutofillJs.SCRIPT, null);
             w.postDelayed(() -> { try { w.evaluateJavascript(
-                "window.__softAutofill ? window.__softAutofill(" + force + ") : -1", v -> {
+                "window.__softAutofill ? window.__softAutofill(" + force + ","
+                    + profJson.toString() + ") : -1", v -> {
                     int n = -1;
                     try { n = Integer.parseInt(String.valueOf(v).trim()); }
                     catch (Exception ignored) {}

@@ -184,7 +184,7 @@ if(type==='password'||type==='hidden')return;
 var k=keyOf(el);var v=fieldValue(el);
 if(v&&(k==='username'||k==='email'||k==='mobile'))user=v;});
 SoftBridge.saveLogin(location.hostname,user,pw);}catch(e){}}
-window.__softAutofill=function(force){var prof;try{prof=JSON.parse(SoftBridge.getProfileJson());}catch(e){prof={};}
+window.__softAutofill=function(force,profArg){var prof=profArg;if(!prof){try{prof=JSON.parse(SoftBridge.getProfileJson());}catch(e){prof={};}}
 fillLogin();
 if(!prof||!Object.keys(prof).length)return 0;
 var filled=0;
