@@ -76,7 +76,12 @@ var tr=el.closest('tr');if(tr&&tr.cells&&tr.cells.length>1&&tr.cells[0]!==td)s+=
 var fs=el.closest('fieldset');if(fs){var lg=fs.querySelector('legend');if(lg)s+=' '+lg.innerText;}
 var par=el.parentElement;if(par&&par.innerText&&par.innerText.length<140)s+=' '+par.innerText;
 var gp=el.parentElement&&el.parentElement.parentElement;
-if(gp&&gp.innerText&&gp.innerText.length<140)s+=' '+gp.innerText;}catch(e){}
+if(gp&&gp.innerText&&gp.innerText.length<140)s+=' '+gp.innerText;
+// Div-row forms: the label is a previous sibling of an ancestor.
+var node=el;
+for(var i=0;i<5&&node;i++){var prev=node.previousElementSibling;
+if(prev&&prev.innerText&&prev.innerText.length<120)s+=' '+prev.innerText;
+node=node.parentElement;}}catch(e){}
 return ((el.name||'')+' '+(el.id||'')+' '+(el.placeholder||'')+' '+(el.getAttribute&&el.getAttribute('aria-label')||'')+' '+(el.title||'')+' '+s).toLowerCase();}
 function keyOf(el){try{
 var ac=(el.getAttribute&&el.getAttribute('autocomplete')||'').toLowerCase().trim();
@@ -143,6 +148,10 @@ el.checked=true;el.dispatchEvent(new Event('click',{bubbles:true}));
 el.dispatchEvent(new Event('change',{bubbles:true}));}
 window.__softFilling=false;return;}
 if(el.type==='date'){var m=String(v).match(/(\\d{2})[-\\/](\\d{2})[-\\/](\\d{4})/);if(m)v=m[3]+'-'+m[2]+'-'+m[1];}
+else{var ph=(el.placeholder||'').toUpperCase();
+var dm=String(v).match(/^(\\d{1,2})[-\\/](\\d{1,2})[-\\/](\\d{4})$/);
+if(dm&&ph.indexOf('MM/DD')>=0)v=('0'+dm[2]).slice(-2)+'/'+('0'+dm[1]).slice(-2)+'/'+dm[3];
+else if(dm&&ph.indexOf('DD/MM')>=0)v=('0'+dm[1]).slice(-2)+'/'+('0'+dm[2]).slice(-2)+'/'+dm[3];}
 setVal(el,v);}catch(e){window.__softFilling=false;}}
 window.__softFill=function(token,v){var el=window.__softEls[token];if(el){fillEl(el,v);try{el.dataset.softFilled='1';}catch(e){}}};
 function valsFor(prof,key){if(prof[key]&&prof[key].length)return prof[key];
