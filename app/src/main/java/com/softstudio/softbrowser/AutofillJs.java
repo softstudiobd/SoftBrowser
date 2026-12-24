@@ -199,7 +199,7 @@ if(type==='radio'||type==='checkbox'){vals.forEach(function(v){fillEl(el,v);});
 try{el.dataset.softFilled='1';}catch(e){}filled++;return;}
 if(el.tagName==='SELECT'){fillEl(el,vals[0]);
 try{el.dataset.softFilled='1';}catch(e){}filled++;return;}
-if(vals.length===1){fillEl(el,vals[0]);try{el.dataset.softFilled='1';}catch(e){}filled++;}
+if(vals.length===1||force){fillEl(el,vals[0]);try{el.dataset.softFilled='1';}catch(e){}filled++;}
 else{var token='t'+(++tc);window.__softEls[token]=el;
 SoftBridge.requestChoice(token,labelOf(el).slice(0,60),JSON.stringify(vals));filled++;}
 }catch(e){}});

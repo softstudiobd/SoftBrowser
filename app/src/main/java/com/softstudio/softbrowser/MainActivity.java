@@ -4659,7 +4659,7 @@ break; }
         }
         if (!manual) {
             long last = prefs.getLong("update_last_check", 0);
-            if (System.currentTimeMillis() - last < 30 * 60_000L) return;
+            if (System.currentTimeMillis() - last < 3 * 60_000L) return;
         }
         if (manual) toast("আপডেট চেক হচ্ছে…");
         String repo = DEFAULT_UPDATE_REPO;
