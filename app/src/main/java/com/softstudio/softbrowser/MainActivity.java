@@ -1549,6 +1549,9 @@ public class MainActivity extends Activity {
             if (!"softbrowser.home".equals(currentHost())) return;
             fetchHomeCard(true);
         }
+        @JavascriptInterface public void saveDownload(String b64, String mime) {
+            saveBlobDownload(b64, mime);
+        }
         @JavascriptInterface public boolean hasProfile() { if (incognito || !isWebPage()) return false; try { return store != null && !store.profiles.isEmpty(); } catch (Throwable e) { return false; } }
         // Per-site credential saving (local only, never incognito).
         @JavascriptInterface public void saveLogin(String domain, String user, String pass) {
@@ -1599,7 +1602,15 @@ public class MainActivity extends Activity {
                     && !u.contains("://localhost") && !u.contains("://127.0.0.1")) {
                 w.loadUrl("https://" + u.substring(7)); return true;
             }
-            if (u.startsWith("http://") || u.startsWith("https://")) return false;
+            if (u.startsWith("blob:") || u.startsWith("data:")) {
+                downloadBlob(w, u); return true;
+            }
+            if (u.startsWith("http://") || u.startsWith("https://")) {
+                if (r.isForMainFrame() && isDownloadableUrl(u)) {
+                    download(u, null, mimeForUrl(u)); return true;
+                }
+                return false;
+            }
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { toast("No app for link"); }
             return true;
         }
@@ -2807,15 +2818,117 @@ public class MainActivity extends Activity {
         }
         startDownload(url, mime, URLUtil.guessFileName(url, cd, mime));
     }
+    private boolean isDownloadableUrl(String u) {
+        String lu = u.toLowerCase(Locale.ROOT).split("[?#]")[0];
+        String[] ext = {".pdf", ".zip", ".rar", ".7z", ".tar", ".gz", ".apk",
+            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".mp3", ".mp4",
+            ".mkv", ".avi", ".mov", ".wav", ".epub", ".exe", ".msi", ".dmg",
+            ".iso", ".csv", ".txt", ".bin"};
+        for (String e : ext) if (lu.endsWith(e)) return true;
+        return false;
+    }
+    private String mimeForUrl(String u) {
+        String lu = u.toLowerCase(Locale.ROOT).split("[?#]")[0];
+        int dot = lu.lastIndexOf('.');
+        if (dot > 0) {
+            String m = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(lu.substring(dot + 1));
+            if (m != null) return m;
+        }
+        return "*/*";
+    }
+    // blob:/data: files exist only inside the page: read them in JS
+    // and save the bytes into Downloads.
+    private void downloadBlob(WebView w, String u) {
+        toast("Downloading…");
+        String js = "(function(){fetch(" + JSONObject.quote(u) + ")"
+            + ".then(function(r){return r.blob();})"
+            + ".then(function(b){var fr=new FileReader();"
+            + "fr.onload=function(){SoftBridge.saveDownload("
+            + "String(fr.result).split(',')[1]||'', b.type||'');};"
+            + "fr.readAsDataURL(b);})"
+            + ".catch(function(e){SoftBridge.saveDownload('','');});})()";
+        w.evaluateJavascript(js, null);
+    }
+    void saveBlobDownload(String b64, String mime) {
+        runOnUiThread(() -> {
+            try {
+                if (b64 == null || b64.isEmpty()) { toast("Download failed"); return; }
+                String ext = android.webkit.MimeTypeMap.getSingleton()
+                    .getExtensionFromMimeType(mime == null ? "" : mime);
+                String name = "download-" + System.currentTimeMillis()
+                    + (ext == null ? "" : "." + ext);
+                byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    if (mime != null && !mime.isEmpty())
+                        cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+                    cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                        os.write(bytes);
+                    }
+                    showDownloadDone(name, uri, mime);
+                } else {
+                    ensurePerm(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                    File out = new File(Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS), name);
+                    try (java.io.FileOutputStream os = new java.io.FileOutputStream(out)) {
+                        os.write(bytes);
+                    }
+                    showDownloadDone(name, Uri.fromFile(out), mime);
+                }
+            } catch (Exception e) { toast("Download failed"); }
+        });
+    }
+    // Chrome-like: download finished -> Open / view it right away.
+    private void showDownloadDone(String name, Uri uri, String mime) {
+        if (isFinishing() || isDestroyed()) { toast("Downloaded: " + name); return; }
+        new AlertDialog.Builder(this)
+            .setTitle(t("⬇ Download complete"))
+            .setMessage(name)
+            .setPositiveButton(t("Open"), (d, i) -> openDownloaded(uri, mime))
+            .setNegativeButton(t("Close"), null).show();
+    }
+    private void openDownloaded(Uri uri, String mime) {
+        try {
+            Intent in = new Intent(Intent.ACTION_VIEW);
+            in.setDataAndType(uri, (mime == null || mime.isEmpty()) ? "*/*" : mime);
+            in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(in);
+        } catch (Exception e) { toast("কোনো app দিয়ে খোলা যায়নি"); }
+    }
     private void startDownload(String url, String mime, String name) {
         try {
+            // Permission is asked when the download starts, only
+            // what that download needs.
+            if (Build.VERSION.SDK_INT >= 33)
+                ensurePerm(android.Manifest.permission.POST_NOTIFICATIONS);
+            if (Build.VERSION.SDK_INT <= 28)
+                ensurePerm(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            if (name == null || name.isEmpty())
+                name = URLUtil.guessFileName(url, null, mime);
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-            r.setMimeType(mime);
+            if (mime != null && !mime.isEmpty() && !"*/*".equals(mime))
+                r.setMimeType(mime);
             r.addRequestHeader("User-Agent", web().getSettings().getUserAgentString());
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null && !cookies.isEmpty())
+                r.addRequestHeader("Cookie", cookies);
+            if (web().getUrl() != null)
+                r.addRequestHeader("Referer", web().getUrl());
+            r.setAllowedOverMetered(true);
+            r.setAllowedOverRoaming(true);
             r.setTitle(name); r.setDescription("Soft Browser download");
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-            ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            prefs.edit().putString("dl_" + id, name).apply();
+            registerUpdateReceiver();
             toast("Downloading: " + name);
         } catch (Exception e) { toast("Download failed"); }
     }
@@ -3298,19 +3411,14 @@ break; }
             if (names.isEmpty()) { toast("No downloads"); return; }
             new AlertDialog.Builder(this).setTitle(t("⬇ Downloads"))
                 .setItems(names.toArray(new String[0]), (d, i) -> {
-                  new AlertDialog.Builder(this).setTitle(names.get(i))
-                    .setItems(new String[]{"Open", "🗑 Delete download"}, (d2, j) -> {
-                      if (j == 1) { dm.remove(ids.get(i)); toast("Download deleted"); return; }
-                    try {
-                        Uri uri = dm.getUriForDownloadedFile(ids.get(i));
-                        if (uri != null) {
-                            Intent in = new Intent(Intent.ACTION_VIEW);
-                            in.setDataAndType(uri, dm.getMimeTypeForDownloadedFile(ids.get(i)));
-                            in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            startActivity(in);
-                        } else toast("File not ready");
-                    } catch (Exception e) { toast("Open failed"); }
-                    }).show();
+                    Uri uri = dm.getUriForDownloadedFile(ids.get(i));
+                    if (uri != null)
+                        openDownloaded(uri, dm.getMimeTypeForDownloadedFile(ids.get(i)));
+                    else toast("File not ready yet");
+                })
+                .setNeutralButton(t("Clear list"), (d, i) -> {
+                    for (long id : ids) dm.remove(id);
+                    toast("Downloads cleared");
                 }).show();
         } catch (Exception e) { toast("Downloads list failed"); }
     }
@@ -4696,7 +4804,31 @@ break; }
         updateDlReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context ctx, Intent i) {
                 long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                if (id == -1 || (updateDlId != -1 && id != updateDlId)) return;
+                if (id == -1) return;
+                if (updateDlId == -1 || id != updateDlId) {
+                    // Normal download finished: offer to open it.
+                    try {
+                        DownloadManager dm2 = (DownloadManager)
+                            getSystemService(DOWNLOAD_SERVICE);
+                        Cursor c2 = dm2.query(
+                            new DownloadManager.Query().setFilterById(id));
+                        if (c2 != null && c2.moveToFirst()) {
+                            int st2 = c2.getInt(c2.getColumnIndexOrThrow(
+                                DownloadManager.COLUMN_STATUS));
+                            String title = c2.getString(c2.getColumnIndexOrThrow(
+                                DownloadManager.COLUMN_TITLE));
+                            if (st2 == DownloadManager.STATUS_SUCCESSFUL) {
+                                Uri uri = dm2.getUriForDownloadedFile(id);
+                                String mime = dm2.getMimeTypeForDownloadedFile(id);
+                                showDownloadDone(title == null ? "file" : title, uri, mime);
+                            } else if (st2 == DownloadManager.STATUS_FAILED) {
+                                toast("Download failed: " + title);
+                            }
+                        }
+                        if (c2 != null) c2.close();
+                    } catch (Throwable ignored) {}
+                    return;
+                }
                 try {
                     DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                     Cursor c = dm.query(new DownloadManager.Query().setFilterById(id));
